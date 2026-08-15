@@ -1,7 +1,13 @@
-def build_study_answer_prompt(question: str, hits) -> str:
+from typing import Optional
+
+
+def build_study_answer_prompt(question: str, hits, custom_prompt: Optional[str] = None) -> str:
     context_blocks = []
+    subject_name = "General"
     for index, hit in enumerate(hits):
         label = "PRIMARY DOCUMENT" if index == 0 else f"FALLBACK DOCUMENT {index}"
+        if index == 0 and getattr(hit, "subject_name", None):
+            subject_name = hit.subject_name
         context_blocks.append(
             f"{label}\n"
             f"Document: {hit.document_name}\n"
@@ -10,6 +16,13 @@ def build_study_answer_prompt(question: str, hits) -> str:
             f"Document Content:\n{hit.summary_content}"
         )
     context = "\n\n---\n\n".join(context_blocks)
+
+    if custom_prompt and custom_prompt.strip():
+        tmpl = custom_prompt
+        tmpl = tmpl.replace("{question}", question)
+        tmpl = tmpl.replace("{context}", context)
+        tmpl = tmpl.replace("{subject_name}", subject_name)
+        return tmpl.strip()
 
     return f"""
 You are AI Study Bot for the AI Study Hub platform.
@@ -37,7 +50,13 @@ Ranked RAG Context:
 """.strip()
 
 
-def build_document_summary_prompt(text: str) -> str:
+def build_document_summary_prompt(text: str, custom_prompt: Optional[str] = None) -> str:
+    if custom_prompt and custom_prompt.strip():
+        tmpl = custom_prompt
+        tmpl = tmpl.replace("{document_text}", text)
+        tmpl = tmpl.replace("{text}", text)
+        return tmpl.strip()
+
     return f"""
 You are an academic document summarization assistant for AI Study Hub.
 Summarize the document content below in English in about 100 words.

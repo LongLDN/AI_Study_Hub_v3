@@ -8,6 +8,10 @@ public record PythonDocumentSummarizeRequest(
         @JsonProperty("document_name") String documentName,
         String text,
         @JsonProperty("file_path") String filePath,
-        @JsonProperty("max_chunks") Integer maxChunks
+        @JsonProperty("max_chunks") Integer maxChunks,
+        @JsonProperty("custom_prompt") String customPrompt
 ) {
+    public PythonDocumentSummarizeRequest(Integer documentId, String documentName, String text, String filePath, Integer maxChunks) {
+        this(documentId, documentName, text, filePath, maxChunks, null);
+    }
 }

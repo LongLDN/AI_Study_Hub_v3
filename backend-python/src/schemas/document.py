@@ -8,6 +8,7 @@ class DocumentSummarizeRequest(BaseModel):
     text: Optional[str] = Field(default=None, examples=["Paste extracted document text here."])
     file_path: Optional[str] = Field(default=None, examples=["uploads/software_requirements.txt"])
     max_chunks: Optional[int] = Field(default=None, ge=1, le=200)
+    custom_prompt: Optional[str] = Field(default=None, description="Dynamic summarization prompt from DB")
 
 
 class DocumentSummarizeResponse(BaseModel):

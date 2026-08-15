@@ -52,6 +52,37 @@ export const adminService = {
     method: 'PUT', body: JSON.stringify(data),
   }),
   getDriveAuthorizationUrl: async () => request('/api/admin/storage-settings/google/authorization-url'),
+
+  // Centralized System Settings & Integrations
+  getSystemSettings: async () => request('/api/admin/system-settings'),
+  getCategorySettings: async (category) => request(`/api/admin/system-settings/${category}`),
+  updateCategorySettings: async (category, data) => request(`/api/admin/system-settings/${category}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  }),
+  resetCategorySettings: async (category) => request(`/api/admin/system-settings/${category}/reset`, {
+    method: 'POST',
+  }),
+  testPayosSettings: async (data) => request('/api/admin/system-settings/payos/test', {
+    method: 'POST',
+    body: JSON.stringify(data || {}),
+  }),
+  testEmailSettings: async (data) => request('/api/admin/system-settings/email/test', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
+  testSupabaseSettings: async (data) => request('/api/admin/system-settings/supabase/test', {
+    method: 'POST',
+    body: JSON.stringify(data || {}),
+  }),
+  testCloudflareSettings: async (data) => request('/api/admin/system-settings/cloudflare/test', {
+    method: 'POST',
+    body: JSON.stringify(data || {}),
+  }),
+  testPromptSettings: async (data) => request('/api/admin/system-settings/prompts/test', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  }),
   getConversations: async () => request('/api/admin/conversations'),
   getConversation: async (id) => request(`/api/admin/conversations/${id}`),
   getUsers: async (searchTerm = '') => {

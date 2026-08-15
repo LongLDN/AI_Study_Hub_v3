@@ -153,13 +153,13 @@ class LlmService:
         except Exception as exc:
             return False, self.provider, f"{self._sanitize_error(str(exc))} {self._safe_connection_debug()}"
 
-    def answer(self, question: str, hits: List[ContextDocument]) -> tuple[str, bool, dict]:
+    def answer(self, question: str, hits: List[ContextDocument], custom_prompt: Optional[str] = None) -> tuple[str, bool, dict]:
         self._refresh_runtime_config()
         if not hits:
             answer = "I could not find a document summary in the database that matches this question. Please select a more specific subject or upload/summarize a related document first."
             return answer, False, self._usage(provider="local", model_name="local", prompt=question, answer=answer, estimated=True)
 
-        prompt = build_study_answer_prompt(question, hits)
+        prompt = build_study_answer_prompt(question, hits, custom_prompt)
 
         if self.provider == "mock":
             answer = self._answer_from_database_context(question, hits)

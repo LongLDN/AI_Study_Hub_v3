@@ -84,6 +84,7 @@ public class ChatService {
     private final WebClient pythonAiWebClient;
     private final ObjectMapper objectMapper;
     private final NamedParameterJdbcTemplate namedJdbc;
+    private final SystemConfigService systemConfigService;
 
     public List<ChatSessionDto> listSessions(Integer userId) {
         return sessionRepository.findByUserId(userId);
@@ -208,13 +209,15 @@ public class ChatService {
         Map<String, Object> usage = null;
         String errorMessage = null;
         try {
+            String customPrompt = systemConfigService != null ? systemConfigService.getValue("prompt.ai_tutor") : null;
             Map<String, Object> result = pythonAiWebClient.post()
                     .uri("/api/chat/ask")
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .bodyValue(new PythonChatAskRequest(
                             req.getMessage(),
                             sessionId,
-                            aiReadyHits.stream().map(this::toPythonContextDocument).toList()
+                            aiReadyHits.stream().map(this::toPythonContextDocument).toList(),
+                            customPrompt
                     ))
                     .retrieve()
                     .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})

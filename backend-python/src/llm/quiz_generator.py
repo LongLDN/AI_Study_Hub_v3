@@ -32,6 +32,17 @@ class QuizGenerator:
 
     def _build_prompt(self, payload: QuizGenerateRequest, title: str) -> str:
         clipped_text = payload.text[:18000]
+        if payload.custom_prompt and payload.custom_prompt.strip():
+            tmpl = payload.custom_prompt
+            tmpl = tmpl.replace("{document_text}", clipped_text)
+            tmpl = tmpl.replace("{text}", clipped_text)
+            tmpl = tmpl.replace("{subject_name}", payload.title or payload.document_name or "General")
+            tmpl = tmpl.replace("{num_questions}", str(payload.total_questions))
+            tmpl = tmpl.replace("{difficulty}", payload.difficulty)
+            if '"questions"' not in tmpl:
+                tmpl += f"""\n\nReturn ONLY valid JSON with this shape:\n{{\n  "title": "{title}",\n  "questions": [\n    {{\n      "question": "question text",\n      "type": "Multiple Choice",\n      "difficulty": "{payload.difficulty}",\n      "correct_answer": "correct option text",\n      "options": [\n        {{"content": "option A", "is_correct": false}},\n        {{"content": "option B", "is_correct": true}},\n        {{"content": "option C", "is_correct": false}},\n        {{"content": "option D", "is_correct": false}}\n      ],\n      "explanation": "brief source-grounded explanation"\n    }}\n  ]\n}}"""
+            return tmpl.strip()
+
         return f"""
 You are an academic quiz generation assistant for AI Study Hub.
 Generate exactly {payload.total_questions} {payload.question_type} questions from the document content.

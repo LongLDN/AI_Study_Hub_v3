@@ -17,7 +17,7 @@ gemini = GeminiService()
 @router.post("/ask", response_model=ChatAskResponse)
 def ask_chatbot(payload: ChatAskRequest):
     hits = payload.context_documents
-    answer, used_mock_ai, usage = gemini.answer(payload.message, hits)
+    answer, used_mock_ai, usage = gemini.answer(payload.message, hits, payload.custom_prompt)
 
     detected = None
     if hits:

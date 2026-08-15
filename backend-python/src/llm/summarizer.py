@@ -22,14 +22,20 @@ class DocumentSummarizer:
         self.chunker = TextChunker()
         self.llm = GeminiService()
 
-    def summarize(self, text: Optional[str] = None, file_path: Optional[str] = None, max_chunks: Optional[int] = None) -> SummaryResult:
+    def summarize(
+        self,
+        text: Optional[str] = None,
+        file_path: Optional[str] = None,
+        max_chunks: Optional[int] = None,
+        custom_prompt: Optional[str] = None
+    ) -> SummaryResult:
         raw_text = text or self.loader.load(file_path or "")
         chunks = self.chunker.split(raw_text)
         if max_chunks:
             chunks = chunks[:max_chunks]
 
         document_content = self._fit_document_content(chunks)
-        summary, is_mock = self.llm.generate(build_document_summary_prompt(document_content))
+        summary, is_mock = self.llm.generate(build_document_summary_prompt(document_content, custom_prompt))
         return SummaryResult(summary=self._limit_summary_words(summary), chunk_count=len(chunks), used_mock_ai=is_mock)
 
     def _fit_document_content(self, chunks: list[str]) -> str:

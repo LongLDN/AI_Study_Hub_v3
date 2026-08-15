@@ -34,6 +34,7 @@ def summarize_document(payload: DocumentSummarizeRequest):
         text=payload.text,
         file_path=payload.file_path,
         max_chunks=payload.max_chunks,
+        custom_prompt=payload.custom_prompt,
     )
 
     summary = result.summary

@@ -17,6 +17,7 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 
 import java.net.URI;
+import org.springframework.beans.factory.annotation.Autowired;
 import java.time.Duration;
 
 @Service
@@ -35,36 +36,61 @@ public class CloudflareR2StorageService {
     @Value("${cloudflare.r2.bucket:}")
     private String bucketName;
 
+    @Autowired(required = false)
+    private SystemConfigService systemConfigService;
+
     private S3Client s3Client;
     private S3Presigner s3Presigner;
 
-    @PostConstruct
-    public void init() {
-        if (isConfigured()) {
-            String endpoint = "https://" + accountId + ".r2.cloudflarestorage.com";
-            StaticCredentialsProvider credentialsProvider = StaticCredentialsProvider.create(
-                    AwsBasicCredentials.create(accessKeyId, secretAccessKey)
-            );
+    private String getEffectiveAccountId() {
+        String val = systemConfigService != null ? systemConfigService.getValue("cloudflare.r2_account_id") : "";
+        return val != null && !val.isBlank() ? val.trim() : (accountId != null ? accountId.trim() : "");
+    }
 
+    private String getEffectiveAccessKeyId() {
+        String val = systemConfigService != null ? systemConfigService.getValue("cloudflare.r2_access_key_id") : "";
+        return val != null && !val.isBlank() ? val.trim() : (accessKeyId != null ? accessKeyId.trim() : "");
+    }
+
+    private String getEffectiveSecretAccessKey() {
+        String val = systemConfigService != null ? systemConfigService.getValue("cloudflare.r2_secret_access_key") : "";
+        return val != null && !val.isBlank() ? val.trim() : (secretAccessKey != null ? secretAccessKey.trim() : "");
+    }
+
+    private String getEffectiveBucketName() {
+        String val = systemConfigService != null ? systemConfigService.getValue("cloudflare.r2_bucket") : "";
+        return val != null && !val.isBlank() ? val.trim() : (bucketName != null ? bucketName.trim() : "");
+    }
+
+    public synchronized S3Client getS3Client() {
+        if (s3Client == null && isConfigured()) {
+            String accId = getEffectiveAccountId();
+            String accessKey = getEffectiveAccessKeyId();
+            String secretKey = getEffectiveSecretAccessKey();
+            String endpoint = "https://" + accId + ".r2.cloudflarestorage.com";
+            StaticCredentialsProvider credentialsProvider = StaticCredentialsProvider.create(
+                    AwsBasicCredentials.create(accessKey, secretKey)
+            );
             this.s3Client = S3Client.builder()
                     .endpointOverride(URI.create(endpoint))
                     .credentialsProvider(credentialsProvider)
                     .region(Region.of("auto"))
                     .build();
-
-            this.s3Presigner = S3Presigner.builder()
-                    .endpointOverride(URI.create(endpoint))
-                    .credentialsProvider(credentialsProvider)
-                    .region(Region.of("auto"))
-                    .build();
         }
+        return s3Client;
+    }
+
+    @PostConstruct
+    public void init() {
+        getS3Client();
     }
 
     public boolean isConfigured() {
-        return accountId != null && !accountId.isBlank()
-                && accessKeyId != null && !accessKeyId.isBlank()
-                && secretAccessKey != null && !secretAccessKey.isBlank()
-                && bucketName != null && !bucketName.isBlank();
+        String accId = getEffectiveAccountId();
+        String accessKey = getEffectiveAccessKeyId();
+        String secretKey = getEffectiveSecretAccessKey();
+        String bucket = getEffectiveBucketName();
+        return !accId.isBlank() && !accessKey.isBlank() && !secretKey.isBlank() && !bucket.isBlank();
     }
 
     public void upload(String key, String contentType, byte[] bytes) {

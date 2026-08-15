@@ -8,6 +8,10 @@ import java.util.List;
 public record PythonChatAskRequest(
         String message,
         @JsonProperty("session_id") Integer sessionId,
-        @JsonProperty("context_documents") List<PythonContextDocument> contextDocuments
+        @JsonProperty("context_documents") List<PythonContextDocument> contextDocuments,
+        @JsonProperty("custom_prompt") String customPrompt
 ) {
+    public PythonChatAskRequest(String message, Integer sessionId, List<PythonContextDocument> contextDocuments) {
+        this(message, sessionId, contextDocuments, null);
+    }
 }

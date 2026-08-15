@@ -11,19 +11,51 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import com.aistudyhub.service.SystemConfigService;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import java.util.Properties;
+
 @Service
 @RequiredArgsConstructor
 public class EmailServiceImpl implements EmailService {
 
     private static final Logger log = LoggerFactory.getLogger(EmailServiceImpl.class);
 
-    private final JavaMailSender mailSender;
+    private final JavaMailSender defaultMailSender;
+    private final SystemConfigService systemConfigService;
 
     @Value("${app.email-verify-url}")
     private String verifyUrl;
 
     @Value("${app.password-reset-url}")
     private String resetUrl;
+
+    private JavaMailSender resolveMailSender() {
+        if (systemConfigService != null) {
+            String host = systemConfigService.getValue("email.smtp_host");
+            String user = systemConfigService.getValue("email.smtp_username");
+            String pass = systemConfigService.getValue("email.smtp_password");
+            int port = systemConfigService.getInt("email.smtp_port", 587);
+            boolean auth = systemConfigService.getBoolean("email.smtp_auth", true);
+            boolean starttls = systemConfigService.getBoolean("email.smtp_starttls", true);
+
+            if (!host.isBlank() && !user.isBlank() && !pass.isBlank()) {
+                JavaMailSenderImpl sender = new JavaMailSenderImpl();
+                sender.setHost(host);
+                sender.setPort(port);
+                sender.setUsername(user);
+                sender.setPassword(pass);
+                Properties props = sender.getJavaMailProperties();
+                props.put("mail.transport.protocol", "smtp");
+                props.put("mail.smtp.auth", String.valueOf(auth));
+                props.put("mail.smtp.starttls.enable", String.valueOf(starttls));
+                props.put("mail.smtp.connectiontimeout", "5000");
+                props.put("mail.smtp.timeout", "5000");
+                return sender;
+            }
+        }
+        return defaultMailSender;
+    }
 
     @Override
     public void sendVerificationEmail(String to, String fullName, String token, String shortCode) {
@@ -107,14 +139,26 @@ public class EmailServiceImpl implements EmailService {
     }
     private void sendHtmlEmail(String to, String subject, String htmlBody) {
         try {
-            MimeMessage message = mailSender.createMimeMessage();
+            JavaMailSender sender = resolveMailSender();
+            MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            
+            String fromEmail = systemConfigService != null ? systemConfigService.getValue("email.from_email") : "";
+            String fromName = systemConfigService != null ? systemConfigService.getValue("email.from_name") : "";
+            if (!fromEmail.isBlank()) {
+                if (!fromName.isBlank()) {
+                    helper.setFrom(fromEmail, fromName);
+                } else {
+                    helper.setFrom(fromEmail);
+                }
+            }
+
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setText(htmlBody, true); // true = HTML
-            mailSender.send(message);
+            sender.send(message);
             log.info("Email sent to {}", to);
-        } catch (MessagingException e) {
+        } catch (Exception e) {
             log.error("Failed to send email to {}: {}", to, e.getMessage());
         }
     }

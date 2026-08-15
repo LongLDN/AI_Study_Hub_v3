@@ -95,6 +95,7 @@ public class DocumentService {
     private final DocumentConversionService documentConversionService;
     private final ApplicationEventPublisher eventPublisher;
     private final com.aistudyhub.security.CurrentUser currentUser;
+    private final SystemConfigService systemConfigService;
 
     public record DocumentFile(String fileName, MediaType mediaType, byte[] bytes) {}
     private record UploadPayload(String fileName, String documentType, MediaType mediaType, byte[] bytes) {}
@@ -997,12 +998,13 @@ public class DocumentService {
         try {
             String text = resolveSummarizableText(doc);
             Integer maxChunks = request.getMaxChunks();
+            String customPrompt = systemConfigService != null ? systemConfigService.getValue("prompt.summary") : null;
 
             Map<String, Object> result = pythonAiWebClient.post()
                     .uri("/api/documents/summarize")
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                     .bodyValue(new PythonDocumentSummarizeRequest(
-                            doc.getDocumentId(), doc.getDocumentName(), text, null, maxChunks))
+                            doc.getDocumentId(), doc.getDocumentName(), text, null, maxChunks, customPrompt))
                     .retrieve()
                     .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
                     .block();

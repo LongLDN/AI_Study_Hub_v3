@@ -38,6 +38,7 @@ public class PaymentService {
     private final UserRepository userRepository;
     private final WebClient payosWebClient;
     private final NamedParameterJdbcTemplate jdbc;
+    private final SystemConfigService systemConfigService;
 
     @Value("${payos.client-id:}")
     private String clientId;
@@ -60,10 +61,28 @@ public class PaymentService {
             { "#FEF9C3", "#A16207" }, { "#E2E8F0", "#334155" },
     };
 
+    private String getEffectiveClientId() {
+        String val = systemConfigService != null ? systemConfigService.getValue("payos.client_id") : "";
+        return val != null && !val.isBlank() ? val.trim() : (clientId != null ? clientId.trim() : "");
+    }
+
+    private String getEffectiveApiKey() {
+        String val = systemConfigService != null ? systemConfigService.getValue("payos.api_key") : "";
+        return val != null && !val.isBlank() ? val.trim() : (apiKey != null ? apiKey.trim() : "");
+    }
+
+    private String getEffectiveChecksumKey() {
+        String val = systemConfigService != null ? systemConfigService.getValue("payos.checksum_key") : "";
+        return val != null && !val.isBlank() ? val.trim() : (checksumKey != null ? checksumKey.trim() : "");
+    }
+
     public PaymentLinkResponse createPaymentLink(CreatePaymentLinkRequest request) {
         try {
-            if (checksumKey == null || checksumKey.isBlank() || clientId == null || clientId.isBlank() || apiKey == null
-                    || apiKey.isBlank()) {
+            String activeChecksumKey = getEffectiveChecksumKey();
+            String activeClientId = getEffectiveClientId();
+            String activeApiKey = getEffectiveApiKey();
+
+            if (activeChecksumKey.isBlank() || activeClientId.isBlank() || activeApiKey.isBlank()) {
                 throw new RuntimeException("PayOS credentials are not configured.");
             }
 
@@ -86,14 +105,14 @@ public class PaymentService {
             } else if (payosGatewayCode != null && !payosGatewayCode.isBlank()) {
                 payload.put("gatewayCode", payosGatewayCode);
             }
-            payload.put("signature", hmacSha256(buildSignaturePayload(payload), checksumKey));
+            payload.put("signature", hmacSha256(buildSignaturePayload(payload), activeChecksumKey));
 
             @SuppressWarnings("unchecked")
             Map<String, Object> resp = payosWebClient.post()
                     .uri("/v2/payment-requests")
                     .header("Content-Type", "application/json")
-                    .header("x-client-id", clientId)
-                    .header("x-api-key", apiKey)
+                    .header("x-client-id", activeClientId)
+                    .header("x-api-key", activeApiKey)
                     .bodyValue(payload)
                     .retrieve()
                     .bodyToMono(Map.class)
@@ -157,8 +176,8 @@ public class PaymentService {
         try {
             Map<String, Object> resp = payosWebClient.get()
                 .uri("/v2/payment-requests/" + orderCode)
-                .header("x-client-id", clientId)
-                .header("x-api-key", apiKey)
+                .header("x-client-id", getEffectiveClientId())
+                .header("x-api-key", getEffectiveApiKey())
                 .retrieve()
                 .bodyToMono(Map.class)
                 .block();
@@ -291,8 +310,8 @@ public class PaymentService {
     public boolean isValidWebhook(Map<String, Object> payload) {
         Object dataObject = payload.get("data");
         Object signatureObject = payload.get("signature");
-        if (!(dataObject instanceof Map<?, ?> data) || signatureObject == null || checksumKey == null
-                || checksumKey.isBlank()) {
+        String activeChecksum = getEffectiveChecksumKey();
+        if (!(dataObject instanceof Map<?, ?> data) || signatureObject == null || activeChecksum.isBlank()) {
             return false;
         }
         try {
@@ -308,7 +327,7 @@ public class PaymentService {
                 signaturePayload.append(entry.getKey()).append("=")
                         .append(entry.getValue() == null ? "" : entry.getValue());
             }
-            String expectedSignature = hmacSha256(signaturePayload.toString(), checksumKey);
+            String expectedSignature = hmacSha256(signaturePayload.toString(), activeChecksum);
             return expectedSignature.equals(String.valueOf(signatureObject));
         } catch (Exception e) {
             log.error("Failed to verify PayOS webhook signature", e);

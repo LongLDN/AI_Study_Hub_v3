@@ -32,6 +32,7 @@ public class PracticeTestService {
     private final DocumentService documentService;
     private final PlanQuotaService planQuotaService;
     private final WebClient pythonAiWebClient;
+    private final SystemConfigService systemConfigService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public List<Map<String, Object>> list(Integer userId) {
@@ -305,6 +306,7 @@ public class PracticeTestService {
 
         Map<String, Object> aiResult;
         try {
+            String customPrompt = systemConfigService != null ? systemConfigService.getValue("prompt.quiz_generation") : null;
             aiResult = pythonAiWebClient.post()
                     .uri("/api/quiz/generate")
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -315,7 +317,8 @@ public class PracticeTestService {
                             text,
                             request.getTotalQuestions(),
                             request.getQuestionType(),
-                            request.getDifficulty()))
+                            request.getDifficulty(),
+                            customPrompt))
                     .retrieve()
                     .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
                     .block();

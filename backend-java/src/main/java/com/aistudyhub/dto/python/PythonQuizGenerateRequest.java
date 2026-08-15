@@ -9,5 +9,10 @@ public record PythonQuizGenerateRequest(
         String text,
         @JsonProperty("total_questions") Integer totalQuestions,
         @JsonProperty("question_type") String questionType,
-        String difficulty
-) {}
+        String difficulty,
+        @JsonProperty("custom_prompt") String customPrompt
+) {
+    public PythonQuizGenerateRequest(Integer documentId, String documentName, String title, String text, Integer totalQuestions, String questionType, String difficulty) {
+        this(documentId, documentName, title, text, totalQuestions, questionType, difficulty, null);
+    }
+}

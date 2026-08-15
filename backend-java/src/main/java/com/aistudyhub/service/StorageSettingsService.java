@@ -19,6 +19,8 @@ import java.util.Map;
 import java.time.Duration;
 import java.time.Instant;
 
+import org.springframework.beans.factory.annotation.Autowired;
+
 @Service
 @RequiredArgsConstructor
 public class StorageSettingsService {
@@ -30,6 +32,10 @@ public class StorageSettingsService {
     private final JdbcTemplate jdbc;
     private final CloudflareR2StorageService cloudflareR2StorageService;
     private final WebClient supabaseWebClient;
+
+    @Autowired(required = false)
+    private SystemConfigService systemConfigService;
+
     private final Object usageCacheLock = new Object();
     private volatile Map<String, Object> cachedUsage;
     private volatile Instant cachedUsageAt;
@@ -45,6 +51,30 @@ public class StorageSettingsService {
 
     @Value("${storage.provider:SUPABASE}")
     private String defaultProvider;
+
+    private String getEffectiveSupabaseUrl() {
+        String val = systemConfigService != null ? systemConfigService.getValue("supabase.url") : "";
+        return notBlank(val) ? val.trim() : (supabaseUrl != null ? supabaseUrl.trim() : "");
+    }
+
+    private String getEffectiveSupabaseKey() {
+        String val = systemConfigService != null ? systemConfigService.getValue("supabase.service_key") : "";
+        if (!notBlank(val)) val = systemConfigService != null ? systemConfigService.getValue("supabase.anon_key") : "";
+        return notBlank(val) ? val.trim() : (supabaseKey != null ? supabaseKey.trim() : "");
+    }
+
+    private String getEffectiveSupabaseBucket() {
+        String val = systemConfigService != null ? systemConfigService.getValue("supabase.bucket") : "";
+        return notBlank(val) ? val.trim() : (supabaseBucket != null ? supabaseBucket.trim() : "documents");
+    }
+
+    public boolean isSupabaseConfigured() {
+        return notBlank(getEffectiveSupabaseUrl()) && notBlank(getEffectiveSupabaseKey()) && notBlank(getEffectiveSupabaseBucket());
+    }
+
+    public boolean isR2Configured() {
+        return cloudflareR2StorageService.isConfigured();
+    }
 
     @PostConstruct
     public void ensureSchema() {
@@ -74,8 +104,13 @@ public class StorageSettingsService {
 
     public Map<String, Object> publicSettings() {
         String provider = provider();
-        boolean r2Configured = cloudflareR2StorageService.isConfigured();
-        return Map.of("provider", provider.toLowerCase(Locale.ROOT), "r2Configured", r2Configured);
+        boolean supabaseConfigured = isSupabaseConfigured();
+        boolean r2Configured = isR2Configured();
+        return Map.of(
+            "provider", provider.toLowerCase(Locale.ROOT),
+            "supabaseConfigured", supabaseConfigured,
+            "r2Configured", r2Configured
+        );
     }
 
     public Map<String, Object> usage() {
@@ -134,8 +169,11 @@ public class StorageSettingsService {
     @Transactional
     public Map<String, Object> save(String value, Integer updatedBy) {
         String provider = normalize(value);
-        if ("R2".equals(provider) && !Boolean.TRUE.equals(publicSettings().get("r2Configured"))) {
-            throw new IllegalArgumentException("Cloudflare R2 is not configured in the backend environment. Set credentials in .env first.");
+        if ("R2".equals(provider) && !isR2Configured()) {
+            throw new IllegalArgumentException("Cloudflare R2 is not fully configured. Please set R2 credentials in Cloudflare settings first.");
+        }
+        if ("SUPABASE".equals(provider) && !isSupabaseConfigured()) {
+            throw new IllegalArgumentException("Supabase Storage is not fully configured. Please set Supabase credentials in Supabase settings first.");
         }
         jdbc.update("UPDATE dbo.STORAGE_SETTINGS SET provider = ?, updated_at = SYSDATETIME(), updated_by = ? WHERE setting_id = 1", provider, updatedBy);
         cachedUsage = null;
