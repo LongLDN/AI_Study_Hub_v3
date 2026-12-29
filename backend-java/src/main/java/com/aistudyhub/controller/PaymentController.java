@@ -33,15 +33,15 @@ public class PaymentController {
     @GetMapping("/plans")
     public Map<String, Object> getPublicPlans() {
         List<Map<String, Object>> plans = jdbc.queryForList("""
-            SELECT UPPER(sp.plan_name) AS [plan], pv.version_id AS versionId, pv.version_no AS versionNo,
-                   pv.price, pv.monthly_discount_percent AS monthlyDiscount,
-                   pv.yearly_discount_percent AS yearlyDiscount,
+            SELECT UPPER(sp.plan_name) AS \"plan\", pv.version_id AS \"versionId\", pv.version_no AS \"versionNo\",
+                   pv.price, pv.monthly_discount_percent AS \"monthlyDiscount\",
+                   pv.yearly_discount_percent AS \"yearlyDiscount\",
                    CASE WHEN pv.duration_month >= 12 THEN 'Yearly' ELSE 'Monthly' END AS billing,
-                   pv.max_storage AS maxStorage, pv.max_quiz_per_month AS maxQuiz,
+                   pv.max_storage AS \"maxStorage\", pv.max_quiz_per_month AS \"maxQuiz\",
                    COALESCE(pv.features_json, '[]') AS description
-            FROM dbo.SUBSCRIPTION_PLAN sp
-            JOIN dbo.SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id = sp.plan_id AND pv.is_active = 1
-            WHERE pv.effective_from <= SYSDATETIME() AND (pv.effective_to IS NULL OR pv.effective_to > SYSDATETIME())
+            FROM SUBSCRIPTION_PLAN sp
+            JOIN SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id = sp.plan_id AND pv.is_active = TRUE
+            WHERE pv.effective_from <= LOCALTIMESTAMP AND (pv.effective_to IS NULL OR pv.effective_to > LOCALTIMESTAMP)
             ORDER BY CASE UPPER(sp.plan_name) WHEN 'BASIC' THEN 1 ELSE 2 END,
                      pv.price ASC,
                      UPPER(sp.plan_name)
@@ -78,7 +78,7 @@ public class PaymentController {
     public ResponseEntity<?> checkPaymentStatus(@PathVariable Long orderCode) {
         try {
             Integer count = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM dbo.PAYMENT WHERE order_code=:orderCode AND user_id=:userId
+                SELECT COUNT(*) FROM PAYMENT WHERE order_code=:orderCode AND user_id=:userId
                 """, Map.of("orderCode", orderCode, "userId", currentUser.id()), Integer.class);
             if (count == null || count == 0) return ResponseEntity.notFound().build();
             String status = paymentService.checkAndActivate(orderCode);

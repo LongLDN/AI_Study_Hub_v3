@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
+import PayosSettingsPanel from '../../components/admin/settings/PayosSettingsPanel';
+import AdminPageHeader from '../../components/admin/AdminPageHeader';
+import AdminMetricCard from '../../components/admin/AdminMetricCard';
+import { Wallet, Users, Clock } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 
 // BASIC là gói mặc định của mọi tài khoản nên chiếm phần lớn danh sách. Thiếu nó ở
 // đây thì nhãn rơi về {} và hiện ra không nền, trông như dữ liệu lỗi chứ không phải
 // một gói hợp lệ. Xám trung tính để nó không tranh chú ý với hai gói trả phí.
 const PLAN_CFG = {
-  BASIC: { bg: '#f3f4f6', color: '#374151' },
-  PRO:  { bg: '#ede9fe', color: '#7c3aed' },
-  PLUS: { bg: '#dbeafe', color: '#1d4ed8' },
+  BASIC: { bg: 'var(--dark-inset, #f3f4f6)', color: 'var(--dark-copy, #374151)' },
+  PRO:  { bg: 'var(--dark-selected, #ede9fe)', color: 'var(--dark-accent, #7c3aed)' },
+  PLUS: { bg: 'var(--dark-info-bg, #dbeafe)', color: 'var(--dark-info, #1d4ed8)' },
 };
 
 function Avatar({ member }) {
@@ -23,13 +27,13 @@ function Avatar({ member }) {
 
 function TabToggle({ tab, setTab }) {
   return (
-    <div style={{ display: 'flex', borderRadius: 8, border: '1px solid #e5e7eb', overflow: 'hidden', height: 34, flexShrink: 0 }}>
+    <div style={{ display: 'flex', borderRadius: 8, border: '1px solid var(--dark-border, #e5e7eb)', overflow: 'hidden', height: 34, flexShrink: 0 }}>
       {['monthly', 'yearly'].map(t => (
         <button key={t} onClick={() => setTab(t)} style={{
           padding: '0 18px', fontSize: 13,
           fontWeight: tab === t ? 600 : 400,
-          background: tab === t ? '#4f46e5' : '#fff',
-          color: tab === t ? '#fff' : '#6b7280',
+          background: tab === t ? '#4f46e5' : 'var(--color-surface)',
+          color: tab === t ? '#fff' : 'var(--dark-muted, #6b7280)',
           border: 'none', cursor: 'pointer', transition: 'all 0.15s',
           textTransform: 'capitalize',
         }}>{t}</button>
@@ -68,6 +72,7 @@ function PlanRow({ planKey, tab, setTab, price, setPrice, discount, setDiscount,
 }
 
 function PaymentManagementPage() {
+  const [gateway, setGateway] = useState(false);
   const [members, setMembers] = useState([]);
   const [stats, setStats] = useState({ totalRevenue: 0, activeSubscriptions: 0, pendingInvoices: 0 });
   const [isLoading, setIsLoading] = useState(true);
@@ -173,18 +178,16 @@ function PaymentManagementPage() {
     : members.filter(member => member.plan === planFilter);
 
   return (
-    <div className="pm-page">
-
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 0 }}>
-        <h1 className="pm-page-title" style={{ margin: 0 }}>Payment Management</h1>
+    <div className="admin-page">
+      <AdminPageHeader title="Payment Management" description="Track revenue, subscription status, and payment dates.">
         <button
           onClick={loadPayments}
           disabled={isLoading}
           style={{
             display: 'flex', alignItems: 'center', gap: 6,
-            padding: '8px 16px', borderRadius: 8, border: '1px solid #e5e7eb',
-            background: '#fff', cursor: isLoading ? 'not-allowed' : 'pointer',
-            fontSize: 13, color: '#374151', opacity: isLoading ? 0.6 : 1,
+            padding: '8px 16px', borderRadius: 8, border: '1px solid var(--dark-border, #e5e7eb)',
+            background: 'var(--color-surface)', cursor: isLoading ? 'not-allowed' : 'pointer',
+            fontSize: 13, color: 'var(--dark-copy, #374151)', opacity: isLoading ? 0.6 : 1,
           }}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
@@ -195,25 +198,18 @@ function PaymentManagementPage() {
           </svg>
           {isLoading ? 'Loading...' : 'Refresh'}
         </button>
-      </div>
+        <button type="button" className="as-test-btn" aria-expanded={gateway} aria-controls="payos-settings" onClick={() => setGateway(!gateway)}>PayOS Gateway</button>
+      </AdminPageHeader>
+      <div id="payos-settings" hidden={!gateway}>{gateway && <PayosSettingsPanel />}</div>
       <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
 
-      <div className="pm-stats-row">
-        <div className="pm-stat-card">
-          <div className="pm-stat-label">TOTAL REVENUE</div>
-          <div className="pm-stat-value">{formatCurrency(stats.totalRevenue)}</div>
-        </div>
-        <div className="pm-stat-card">
-          <div className="pm-stat-label">ACTIVE SUBSCRIPTIONS</div>
-          <div className="pm-stat-value">{stats.activeSubscriptions}</div>
-        </div>
-        <div className="pm-stat-card">
-          <div className="pm-stat-label">PENDING INVOICES</div>
-          <div className="pm-stat-value">{stats.pendingInvoices}</div>
-        </div>
+      <div className="admin-metrics">
+        <AdminMetricCard label="Total Revenue" value={formatCurrency(stats.totalRevenue)} icon={Wallet} />
+        <AdminMetricCard label="Active Subscriptions" value={stats.activeSubscriptions} icon={Users} tone="green" to="/admin/plans" />
+        <AdminMetricCard label="Pending Invoices" value={stats.pendingInvoices} icon={Clock} tone="orange" />
       </div>
 
-      {error && <div className="dm-empty" style={{ color: '#dc2626' }}>{error}</div>}
+      {error && <div className="error-message dm-empty">{error}</div>}
 
       <div className="pm-section-card">
         <div className="pm-members-header">

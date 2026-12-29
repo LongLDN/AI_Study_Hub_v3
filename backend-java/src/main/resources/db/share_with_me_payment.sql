@@ -1,3 +1,4 @@
+-- Legacy SQL Server only. PostgreSQL uses database/postgres/schema.sql.
 IF COL_LENGTH('dbo.DOCUMENT_SHARE', 'shared_to_user_id') IS NULL
 BEGIN
     ALTER TABLE dbo.DOCUMENT_SHARE ADD shared_to_user_id INT NULL;

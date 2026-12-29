@@ -12,12 +12,6 @@ import java.util.Map;
 /**
  * Single source of truth for the quota limits (storage, monthly quiz) that apply to a user.
  *
- * <p>Paid plans are grandfathered: the quota comes from the version stored on the subscription
- * ({@code us.version_id}), so a customer keeps what they paid for until they renew or an admin
- * migrates them. Basic is the free plan handed to every new account, so there is nothing to
- * grandfather — it always resolves to the plan's currently active version, otherwise accounts
- * created before an admin edited Basic would stay frozen on the old limits forever (Basic never
- * renews, so no renewal policy could ever move them forward).
  */
 @Service
 @Slf4j
@@ -73,9 +67,9 @@ public class PlanQuotaService {
         if (userId == null) return StorageUsage.EMPTY;
         try {
             return jdbcTemplate.queryForObject("""
-                    SELECT COALESCE(SUM(CAST(document_size AS BIGINT)), 0) AS usedBytes,
-                           COUNT(*) AS fileCount
-                    FROM dbo.DOCUMENT
+                    SELECT COALESCE(SUM(CAST(document_size AS BIGINT)), 0) AS \"usedBytes\",
+                           COUNT(*) AS \"fileCount\"
+                    FROM DOCUMENT
                     WHERE user_id = ? AND %s
                     """.formatted(quotaDocumentFilter("")),
                     (rs, rowNum) -> new StorageUsage(rs.getLong("usedBytes"), rs.getLong("fileCount")),
@@ -90,32 +84,23 @@ public class PlanQuotaService {
     public PlanQuota getQuota(Integer userId) {
         if (userId == null) return DEFAULT_QUOTA;
         try {
-            // OUTER APPLY resolves the plan's active version; the LEFT JOIN on the purchased
-            // version tolerates rows written without a version_id. Basic prefers the active
-            // version, paid plans prefer the purchased one, and either falls back to the other.
             List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
-                    SELECT TOP 1
-                           sp.plan_name AS planName,
-                           CASE WHEN UPPER(sp.plan_name) = 'BASIC'
-                                THEN COALESCE(active_pv.max_storage, purchased_pv.max_storage)
-                                ELSE COALESCE(purchased_pv.max_storage, active_pv.max_storage)
-                           END AS maxStorage,
-                           CASE WHEN UPPER(sp.plan_name) = 'BASIC'
-                                THEN COALESCE(active_pv.max_quiz_per_month, purchased_pv.max_quiz_per_month)
-                                ELSE COALESCE(purchased_pv.max_quiz_per_month, active_pv.max_quiz_per_month)
-                           END AS maxQuiz
-                    FROM dbo.USER_SUBSCRIPTION us
-                    JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
-                    LEFT JOIN dbo.SUBSCRIPTION_PLAN_VERSION purchased_pv
+                    SELECT
+                           sp.plan_name AS \"planName\",
+                           COALESCE(purchased_pv.max_storage, active_pv.max_storage) AS \"maxStorage\",
+                           COALESCE(purchased_pv.max_quiz_per_month, active_pv.max_quiz_per_month) AS \"maxQuiz\"
+                    FROM USER_SUBSCRIPTION us
+                    JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+                    LEFT JOIN SUBSCRIPTION_PLAN_VERSION purchased_pv
                            ON purchased_pv.version_id = us.version_id
-                    OUTER APPLY (
-                        SELECT TOP 1 v.max_storage, v.max_quiz_per_month
-                        FROM dbo.SUBSCRIPTION_PLAN_VERSION v
-                        WHERE v.plan_id = sp.plan_id AND v.is_active = 1
-                        ORDER BY v.version_no DESC
-                    ) active_pv
+                    LEFT JOIN LATERAL (
+                        SELECT v.max_storage, v.max_quiz_per_month
+                        FROM SUBSCRIPTION_PLAN_VERSION v
+                        WHERE v.plan_id = sp.plan_id AND v.is_active = TRUE
+                        ORDER BY v.version_no DESC LIMIT 1
+                    ) active_pv ON TRUE
                     WHERE us.user_id = ? AND us.status = 'Active'
-                    ORDER BY us.end_date DESC, us.subscription_id DESC
+                    ORDER BY us.end_date DESC, us.subscription_id DESC LIMIT 1
                     """, userId);
             if (rows.isEmpty()) return DEFAULT_QUOTA;
 

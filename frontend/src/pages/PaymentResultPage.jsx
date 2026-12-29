@@ -50,14 +50,14 @@ export default function PaymentResultPage() {
         minHeight: "100vh",
         fontFamily: "sans-serif",
         gap: 12,
-        background: "#f9fafb",
+        background: "var(--dark-inset, #f9fafb)",
       }}
     >
       <div style={{ fontSize: 56 }}>✅</div>
-      <h2 style={{ fontSize: 22, fontWeight: 700, color: "#16a34a", margin: 0 }}>
+      <h2 style={{ fontSize: 18, fontWeight: 700, color: "var(--dark-success, #16a34a)", margin: 0 }}>
         {message}
       </h2>
-      <p style={{ color: "#6b7280", fontSize: 14, margin: 0 }}>
+      <p style={{ color: "var(--dark-muted, #6b7280)", fontSize: 12.5, margin: 0 }}>
         Tab này sẽ tự đóng sau giây lát.
       </p>
       <button
@@ -66,11 +66,11 @@ export default function PaymentResultPage() {
           marginTop: 8,
           padding: "8px 20px",
           fontSize: 13,
-          border: "1px solid #d1d5db",
+          border: "1px solid var(--dark-control, #d1d5db)",
           borderRadius: 8,
-          background: "#fff",
+          background: "var(--color-surface)",
           cursor: "pointer",
-          color: "#374151",
+          color: "var(--dark-copy, #374151)",
         }}
       >
         Đóng tab

@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import javax.crypto.Mac;
@@ -86,7 +87,7 @@ public class PaymentService {
                 throw new RuntimeException("PayOS credentials are not configured.");
             }
 
-            long effectiveAmount = calculateEffectiveAmount(request.getPlanCode(), request.getBillingCycle());
+            long effectiveAmount = calculateEffectiveAmount(request.getUserId(), request.getPlanCode(), request.getBillingCycle());
             request.setAmount(effectiveAmount);
 
             Map<String, Object> payload = new HashMap<>();
@@ -146,17 +147,23 @@ public class PaymentService {
         }
     }
 
-    private long calculateEffectiveAmount(String planCode, String billingCycle) {
+    private long calculateEffectiveAmount(Integer userId, String planCode, String billingCycle) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            SELECT TOP 1 pv.price, pv.monthly_discount_percent AS monthlyDiscount,
-                         pv.yearly_discount_percent AS yearlyDiscount
-            FROM dbo.SUBSCRIPTION_PLAN sp
-            JOIN dbo.SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=sp.plan_id AND pv.is_active=1
+            SELECT pv.price, pv.monthly_discount_percent AS \"monthlyDiscount\",
+                         pv.yearly_discount_percent AS \"yearlyDiscount\"
+            FROM SUBSCRIPTION_PLAN sp
+            JOIN SUBSCRIPTION_PLAN_VERSION active ON active.plan_id=sp.plan_id AND active.is_active = TRUE
+            LEFT JOIN LATERAL (SELECT * FROM USER_SUBSCRIPTION WHERE user_id=:userId
+                         ORDER BY end_date DESC, subscription_id DESC LIMIT 1) us ON TRUE
+            JOIN SUBSCRIPTION_PLAN_VERSION pv ON pv.version_id =
+                CASE WHEN us.plan_id=sp.plan_id AND us.renewal_policy='KEEP_VERSION'
+                     THEN COALESCE(us.next_version_id, us.version_id, active.version_id)
+                     ELSE active.version_id END
             WHERE UPPER(sp.plan_name)=UPPER(:planCode)
-              AND pv.effective_from <= SYSDATETIME()
-              AND (pv.effective_to IS NULL OR pv.effective_to > SYSDATETIME())
-            ORDER BY pv.version_no DESC
-            """, Map.of("planCode", planCode));
+              AND active.effective_from<=LOCALTIMESTAMP
+              AND (active.effective_to IS NULL OR active.effective_to>LOCALTIMESTAMP)
+            ORDER BY active.version_no DESC LIMIT 1
+            """, Map.of("userId", userId, "planCode", planCode));
         if (rows.isEmpty()) throw new IllegalArgumentException("No active version found for plan " + planCode);
         Map<String, Object> row = rows.get(0);
         boolean yearly = "YEARLY".equalsIgnoreCase(String.valueOf(billingCycle));
@@ -227,16 +234,26 @@ public class PaymentService {
         }, () -> log.warn("PayOS webhook orderCode={} did not match any payment", orderCode));
     }
 
+    @Scheduled(fixedDelay = 30000)
+    public void applyDuePlanVersions() {
+        jdbc.update("""
+            WITH moved AS (UPDATE user_subscription us SET version_id = pv.version_id, next_version_id = NULL, version_switch_on = NULL, version_admin_id=NULL
+            FROM subscription_plan_version pv WHERE pv.version_id=us.next_version_id AND pv.plan_id=us.plan_id AND us.version_switch_on<=current_date
+            RETURNING new.subscription_id,new.user_id,old.version_id,new.version_id,old.version_admin_id, 'AFTER_EXPIRY')
+            INSERT INTO plan_version_migration_log(subscription_id,user_id,old_version_id,new_version_id,admin_id,reason) SELECT * FROM moved
+            """, Map.of());
+    }
+
     private void activateSubscription(Payment payment) {
         try {
             List<Map<String, Object>> plans = jdbc.queryForList(
                 """
-                SELECT TOP 1 sp.plan_id AS planId, pv.version_id AS versionId, pv.duration_month AS months
-                FROM dbo.SUBSCRIPTION_PLAN sp
-                JOIN dbo.SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=sp.plan_id AND pv.is_active=1
-                WHERE UPPER(sp.plan_name)=UPPER(:plan) AND pv.effective_from<=SYSDATETIME()
-                  AND (pv.effective_to IS NULL OR pv.effective_to>SYSDATETIME())
-                ORDER BY pv.version_no DESC
+                SELECT sp.plan_id AS \"planId\", pv.version_id AS \"versionId\", pv.duration_month AS months
+                FROM SUBSCRIPTION_PLAN sp
+                JOIN SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=sp.plan_id AND pv.is_active = TRUE
+                WHERE UPPER(sp.plan_name)=UPPER(:plan) AND pv.effective_from<=LOCALTIMESTAMP
+                  AND (pv.effective_to IS NULL OR pv.effective_to>LOCALTIMESTAMP)
+                ORDER BY pv.version_no DESC LIMIT 1
                 """,
                 Map.of("plan", payment.getPlanCode())
             );
@@ -250,7 +267,7 @@ public class PaymentService {
             LocalDate endDate = LocalDate.now().plusMonths(months);
 
             List<Map<String, Object>> existing = jdbc.queryForList(
-                "SELECT TOP 1 subscription_id AS id, plan_id AS planId, version_id AS versionId, renewal_policy AS renewalPolicy FROM dbo.USER_SUBSCRIPTION WHERE user_id = :userId ORDER BY end_date DESC, subscription_id DESC",
+                "SELECT subscription_id AS id, plan_id AS \"planId\", version_id AS \"versionId\" FROM USER_SUBSCRIPTION WHERE user_id = :userId ORDER BY end_date DESC, subscription_id DESC LIMIT 1",
                 Map.of("userId", payment.getUserId())
             );
             MapSqlParameterSource p = new MapSqlParameterSource()
@@ -260,41 +277,59 @@ public class PaymentService {
                 .addValue("endDate", endDate);
             if (existing.isEmpty()) {
                 jdbc.update(
-                    "INSERT INTO dbo.USER_SUBSCRIPTION (user_id, plan_id, version_id, start_date, end_date, status, renewal_policy) VALUES (:userId, :planId, :versionId, CAST(GETDATE() AS DATE), :endDate, 'Active', 'KEEP_VERSION')",
+                    "INSERT INTO USER_SUBSCRIPTION (user_id, plan_id, version_id, start_date, end_date, status, renewal_policy) VALUES (:userId, :planId, :versionId, CAST(LOCALTIMESTAMP AS DATE), :endDate, 'Active', 'KEEP_VERSION')",
                     p
                 );
             } else {
                 Map<String, Object> old = existing.get(0);
-                // The subscriber's renewal policy decides what a renewal of the same plan does:
-                // KEEP_VERSION keeps the grandfathered version they bought, LATEST_VERSION (and any
-                // plan change or new purchase) moves them to the plan's latest active version.
-                boolean samePlan = ((Number) old.get("planId")).intValue() == planId;
-                boolean keepVersion = "KEEP_VERSION".equalsIgnoreCase(String.valueOf(old.get("renewalPolicy")));
-                int selectedVersionId = samePlan && keepVersion
-                        ? ((Number) old.get("versionId")).intValue() : latestVersionId;
-                p.addValue("versionId", selectedVersionId).addValue("id", ((Number) old.get("id")).intValue());
-                jdbc.update("UPDATE dbo.USER_SUBSCRIPTION SET plan_id=:planId, version_id=:versionId, end_date=:endDate, status='Active' WHERE subscription_id=:id", p);
+                p.addValue("id", old.get("id")).addValue("months", months);
+                jdbc.update("""
+                    WITH moved(subscription_id,user_id,old_id,new_id,admin_id) AS (UPDATE USER_SUBSCRIPTION
+                    SET next_version_id = CASE WHEN plan_id=:planId AND version_switch_on>CAST(LOCALTIMESTAMP AS DATE)
+                                               THEN next_version_id END,
+                        version_admin_id = CASE WHEN plan_id=:planId AND version_switch_on>CAST(LOCALTIMESTAMP AS DATE)
+                                                THEN version_admin_id END,
+                        version_switch_on = CASE WHEN plan_id=:planId AND version_switch_on>CAST(LOCALTIMESTAMP AS DATE)
+                                                 THEN version_switch_on END,
+                        renewal_policy = CASE WHEN plan_id=:planId THEN renewal_policy ELSE 'KEEP_VERSION' END,
+                        version_id = CASE
+                            WHEN plan_id=:planId AND next_version_id IS NOT NULL
+                                 AND (version_switch_on IS NULL OR version_switch_on<=CAST(LOCALTIMESTAMP AS DATE))
+                                THEN next_version_id
+                            WHEN plan_id=:planId AND renewal_policy='KEEP_VERSION'
+                                THEN COALESCE(version_id, :versionId)
+                            ELSE :versionId END,
+                        end_date = CASE WHEN plan_id=:planId AND status='Active' AND end_date<'99991231' AND end_date>=CAST(LOCALTIMESTAMP AS DATE)
+                            THEN CAST(end_date + :months * interval '1 month' AS date) ELSE :endDate END,
+                        plan_id=:planId, status='Active'
+                    WHERE subscription_id=:id
+                    RETURNING new.subscription_id,new.user_id,old.version_id,new.version_id,old.version_admin_id)
+                    INSERT INTO PLAN_VERSION_MIGRATION_LOG
+                        (subscription_id,user_id,old_version_id,new_version_id,admin_id,reason)
+                    SELECT subscription_id,user_id,old_id,new_id,admin_id,'RENEWAL' FROM moved
+                    WHERE admin_id IS NOT NULL AND old_id<>new_id
+                    """, p);
             }
 
             Map<String, Object> sub = jdbc.queryForMap(
-                "SELECT TOP 1 subscription_id AS id FROM dbo.USER_SUBSCRIPTION WHERE user_id = :userId ORDER BY subscription_id DESC",
+                "SELECT subscription_id AS id FROM USER_SUBSCRIPTION WHERE user_id = :userId ORDER BY subscription_id DESC LIMIT 1",
                 Map.of("userId", payment.getUserId())
             );
             Integer subscriptionId = ((Number) sub.get("id")).intValue();
 
             jdbc.update(
-                "INSERT INTO dbo.PAYMENT_HISTORY (subscription_id, amount, payment_method, transaction_code, payment_status, payment_date) VALUES (:subId, :amount, 'PayOS', :txCode, 'Success', GETDATE())",
+                "INSERT INTO PAYMENT_HISTORY (subscription_id, amount, payment_method, transaction_code, payment_status, payment_date) VALUES (:subId, :amount, 'PayOS', :txCode, 'Success', LOCALTIMESTAMP)",
                 new MapSqlParameterSource()
                     .addValue("subId", subscriptionId)
                     .addValue("amount", payment.getAmount())
                     .addValue("txCode", String.valueOf(payment.getOrderCode()))
             );
             Map<String, Object> previous = existing.isEmpty() ? Map.of() : existing.get(0);
-            Integer finalVersionId = jdbc.queryForObject("SELECT version_id FROM dbo.USER_SUBSCRIPTION WHERE subscription_id=:id", Map.of("id", subscriptionId), Integer.class);
+            Integer finalVersionId = jdbc.queryForObject("SELECT version_id FROM USER_SUBSCRIPTION WHERE subscription_id=:id", Map.of("id", subscriptionId), Integer.class);
             jdbc.update("""
-                INSERT INTO dbo.SUBSCRIPTION_HISTORY
+                INSERT INTO SUBSCRIPTION_HISTORY
                     (subscription_id,user_id,old_plan_id,old_version_id,new_plan_id,new_version_id,payment_id,change_type,notes,changed_at)
-                VALUES (:subscriptionId,:userId,:oldPlanId,:oldVersionId,:newPlanId,:newVersionId,:paymentId,:changeType,:notes,SYSDATETIME())
+                VALUES (:subscriptionId,:userId,:oldPlanId,:oldVersionId,:newPlanId,:newVersionId,:paymentId,:changeType,:notes,LOCALTIMESTAMP)
                 """, new MapSqlParameterSource("subscriptionId", subscriptionId)
                     .addValue("userId", payment.getUserId()).addValue("oldPlanId", previous.get("planId"))
                     .addValue("oldVersionId", previous.get("versionId")).addValue("newPlanId", planId)

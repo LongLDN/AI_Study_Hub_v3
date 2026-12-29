@@ -1,3 +1,4 @@
+import { readPlanFeatures } from '../utils/planFeatures';
 import { API_BASE_URL } from "../config/api";
 
 const DEFAULT_PRICING = {
@@ -67,17 +68,10 @@ export const pricingService = {
     }
     const data = await response.json().catch(() => ({}));
     
-    // Parse features from description if possible
-    const rawPlans = (data.plans || []).map(plan => {
-      let parsedFeatures = [];
-      try {
-        if (plan.description) parsedFeatures = JSON.parse(plan.description);
-      } catch (e) {
-        parsedFeatures = plan.description.split('\n').filter(Boolean).map(label => ({ label, included: true }));
-      }
-      return { ...plan, features: parsedFeatures };
-    });
-    
+    const rawPlans = (data.plans || []).map(plan => ({
+      ...plan, features: readPlanFeatures(plan.description),
+    }));
+
     const normalized = normalizePricing(rawPlans);
     
     // Attach additional details to normalized plans

@@ -1,3 +1,4 @@
+import { readPlanFeatures } from '../../utils/planFeatures';
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { payosService } from "../../services/payosService";
@@ -96,22 +97,6 @@ function cleanModalError(message) {
     .trim() || "Could not complete this action. Please try again.";
 }
 
-function parsePlanFeatures(value) {
-  if (!value) return [];
-  if (Array.isArray(value)) return value;
-  try {
-    const parsed = JSON.parse(value);
-    if (Array.isArray(parsed)) return parsed;
-  } catch {
-    return String(value)
-      .split("\n")
-      .map((label) => label.trim())
-      .filter(Boolean)
-      .map((label) => ({ label, included: true }));
-  }
-  return [];
-}
-
 function buildFeatureList(source, fallbackFeatures) {
   const maxStorageMb = Number(source?.maxStorage);
   const maxQuizValue = Number(source?.maxQuiz);
@@ -137,7 +122,7 @@ function buildFeatureList(source, fallbackFeatures) {
 }
 
 function CheckIcon({ light = false }) {
-  const color = light ? "#ffffff" : "#5046e5";
+  const color = light ? "#ffffff" : "var(--dark-accent, #5046e5)";
   return (
     <svg
       width="20"
@@ -205,8 +190,8 @@ function PricingCard({
     isCurrent && currentEndDate ? `Expires ${formatDate(currentEndDate)}` : "";
   const buttonStyle = {
     background: "transparent",
-    color: "#1a1637",
-    border: "1px solid #d8d3eb",
+    color: "var(--dark-title, #1a1637)",
+    border: "1px solid var(--dark-control, #d8d3eb)",
   };
 
   return (
@@ -215,14 +200,15 @@ function PricingCard({
         position: "relative",
         zIndex: 1,
         display: "flex",
-        flex: "0 0 clamp(230px, 17vw, 260px)",
-        minHeight: "360px",
+        flex: "0 1 260px",
+        minWidth: 0,
+        overflowWrap: "anywhere",
         flexDirection: "column",
         borderRadius: "16px",
-        padding: "28px 22px",
-        background: "#ffffff",
-        color: "#1a1637",
-        border: "1px solid #ece8f5",
+        padding: "20px 18px",
+        background: "var(--color-surface)",
+        color: "var(--dark-title, #1a1637)",
+        border: "1px solid var(--dark-border, #ece8f5)",
         boxShadow: "0 2px 10px rgba(26, 22, 55, 0.05)",
       }}
     >
@@ -238,7 +224,7 @@ function PricingCard({
         <h3
           style={{
             margin: 0,
-            fontSize: "18px",
+            fontSize: "15px",
             fontWeight: 800,
           }}
         >
@@ -248,8 +234,8 @@ function PricingCard({
           <span
             style={{
               borderRadius: "999px",
-              background: "#eef2ff",
-              color: "#5046e5",
+              background: "var(--dark-selected, #eef2ff)",
+              color: "var(--dark-accent, #5046e5)",
               padding: "4px 8px",
               fontSize: "11px",
               fontWeight: 800,
@@ -268,7 +254,7 @@ function PricingCard({
           marginBottom: plan.discountPercent > 0 ? "6px" : "22px",
         }}
       >
-        <span style={{ fontSize: "32px", fontWeight: 900, lineHeight: 1 }}>
+        <span style={{ fontSize: "22px", fontWeight: 900, lineHeight: 1 }}>
           {formatVnd(amount)}
         </span>
         <span style={{ fontSize: "13px", opacity: 0.72 }}>
@@ -277,10 +263,10 @@ function PricingCard({
       </div>
       {plan.discountPercent > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 18 }}>
-          <span style={{ textDecoration: "line-through", opacity: 0.7, fontSize: 14 }}>
+          <span style={{ textDecoration: "line-through", opacity: 0.7, fontSize: 12.5 }}>
             {formatVnd(plan.originalAmount)}
           </span>
-          <strong style={{ background: "#dcfce7", color: "#15803d", borderRadius: 999, padding: "4px 9px", fontSize: 11 }}>
+          <strong style={{ background: "var(--dark-success-bg, #dcfce7)", color: "var(--dark-success, #15803d)", borderRadius: 999, padding: "4px 9px", fontSize: 11 }}>
             SAVE {plan.discountPercent}%
           </strong>
         </div>
@@ -291,8 +277,8 @@ function PricingCard({
           display: "flex",
           flex: 1,
           flexDirection: "column",
-          gap: "12px",
-          marginBottom: "22px",
+          gap: "9px",
+          marginBottom: "18px",
         }}
       >
         {plan.features.map((feature) => (
@@ -325,8 +311,8 @@ function PricingCard({
         style={{
           width: "100%",
           borderRadius: "999px",
-          padding: "11px 12px",
-          fontSize: "14px",
+          padding: "10px 12px",
+          fontSize: "13px",
           fontWeight: 700,
           cursor: isCurrent || disabled ? "default" : "pointer",
           opacity: disabled && !isCurrent ? 0.68 : 1,
@@ -397,7 +383,7 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
         ? {
             maxStorage: subscription?.maxStorage,
             maxQuiz: subscription?.maxQuiz,
-            features: parsePlanFeatures(subscription?.description),
+            features: readPlanFeatures(subscription?.description),
           }
         : null;
       const featureSource = subscriptionSnapshot || dynamicPlan || {
@@ -514,12 +500,12 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
         style={{
           position: "relative",
           zIndex: MODAL_Z_INDEX,
-          width: "min(1480px, calc(100vw - 40px))",
-          maxHeight: "90vh",
+          width: `min(${Math.max(500, Math.min(plans.length, 5) * 276 + 48)}px, calc(100vw - 40px))`,
+          maxHeight: "calc(100dvh - 40px)",
           overflowY: "auto",
           borderRadius: "24px",
-          background: "#f4f0fe",
-          padding: "40px 36px 34px",
+          background: "var(--dark-inset, #f4f0fe)",
+          padding: "24px clamp(16px, 3vw, 24px) 20px",
           boxShadow: "0 34px 90px rgba(17, 16, 28, 0.42)",
           transform: "translateZ(0)",
           opacity: 1,
@@ -529,7 +515,7 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
           style={{
             position: "relative",
             zIndex: 2,
-            marginBottom: "34px",
+            marginBottom: "18px",
             textAlign: "center",
           }}
         >
@@ -541,31 +527,31 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
               position: "absolute",
               top: "-10px",
               right: "-10px",
-              width: "36px",
-              height: "36px",
+              width: "30px",
+              height: "30px",
               border: "none",
               borderRadius: "50%",
               background: "transparent",
-              color: "#6b6880",
+              color: "var(--dark-muted, #6b6880)",
               cursor: "pointer",
-              fontSize: "24px",
+              fontSize: "17px",
               lineHeight: 1,
             }}
           >
-            x
+            ×
           </button>
 
           <h2
             style={{
-              margin: "0 0 8px",
-              color: "#1a1637",
-              fontSize: "32px",
+              margin: "0 22px 6px",
+              color: "var(--dark-title, #1a1637)",
+              fontSize: "clamp(20px, 3vw, 24px)",
               fontWeight: 900,
             }}
           >
             Elevate Your Learning
           </h2>
-          <p style={{ margin: "0 0 24px", color: "#5f5b73", fontSize: "15px" }}>
+          <p style={{ margin: "0 0 14px", color: "var(--dark-copy, #5f5b73)", fontSize: "12.5px" }}>
             Choose the plan that fits your academic journey.
           </p>
 
@@ -582,9 +568,9 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
               style={{
                 border: "none",
                 background: "transparent",
-                color: billingCycle === "Monthly" ? "#1a1637" : "#6b6880",
+                color: billingCycle === "Monthly" ? "var(--dark-title, #1a1637)" : "var(--dark-muted, #6b6880)",
                 cursor: "pointer",
-                fontSize: "14px",
+                fontSize: "12.5px",
                 fontWeight: billingCycle === "Monthly" ? 800 : 600,
               }}
             >
@@ -604,7 +590,7 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
                 height: "24px",
                 border: "none",
                 borderRadius: "999px",
-                background: billingCycle === "Yearly" ? "#5046e5" : "#d1cce8",
+                background: billingCycle === "Yearly" ? "#5046e5" : "var(--dark-control, #d1cce8)",
                 cursor: "pointer",
               }}
             >
@@ -616,7 +602,7 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
                   width: "20px",
                   height: "20px",
                   borderRadius: "50%",
-                  background: "#ffffff",
+                  background: "var(--color-surface)",
                   boxShadow: "0 1px 4px rgba(0, 0, 0, 0.2)",
                   transition: "left 0.18s ease",
                 }}
@@ -628,9 +614,9 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
               style={{
                 border: "none",
                 background: "transparent",
-                color: billingCycle === "Yearly" ? "#1a1637" : "#6b6880",
+                color: billingCycle === "Yearly" ? "var(--dark-title, #1a1637)" : "var(--dark-muted, #6b6880)",
                 cursor: "pointer",
-                fontSize: "14px",
+                fontSize: "12.5px",
                 fontWeight: billingCycle === "Yearly" ? 800 : 600,
               }}
             >
@@ -640,8 +626,8 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
               <span
                 style={{
                   borderRadius: "999px",
-                  background: "#fef3c7",
-                  color: "#b45309",
+                  background: "var(--dark-warning-bg, #fef3c7)",
+                  color: "var(--dark-warning, #b45309)",
                   padding: "3px 8px",
                   fontSize: "11px",
                   fontWeight: 800,
@@ -654,7 +640,7 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
         </div>
 
         {error && (
-          <div
+          <div className="error-message"
             style={{
               position: "relative",
               zIndex: 2,
@@ -662,13 +648,8 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
               maxWidth: "720px",
               width: "100%",
               borderRadius: "12px",
-              background: "#fee2e2",
-              color: "#b91c1c",
+              background: "var(--dark-danger-bg, #fee2e2)",
               padding: "12px 16px",
-              fontSize: "13px",
-              fontWeight: 600,
-              lineHeight: 1.45,
-              overflowWrap: "anywhere",
             }}
           >
             {error}
@@ -683,9 +664,7 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
             justifyContent: "center",
             flexWrap: "wrap",
             gap: "16px",
-            overflowX: "auto",
-            padding: "4px 4px 14px",
-            scrollSnapType: "x proximity",
+            padding: "4px",
             alignItems: "stretch",
           }}
         >
@@ -707,9 +686,9 @@ export default function UpgradePricingModal({ isOpen, onClose }) {
           style={{
             position: "relative",
             zIndex: 2,
-            margin: "24px 0 0",
+            margin: "14px 0 0",
             textAlign: "center",
-            color: "#8f8aa3",
+            color: "var(--dark-muted, #8f8aa3)",
             fontSize: "12px",
           }}
         >

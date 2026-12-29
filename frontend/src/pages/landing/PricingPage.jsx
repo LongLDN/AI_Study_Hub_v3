@@ -14,7 +14,7 @@ import {
 } from "../../services/pricingService";
 
 // ── Icons ──
-const CheckIcon = ({ color = "#5046e5" }) => (
+const CheckIcon = ({ color = "var(--dark-accent, #5046e5)" }) => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
     <circle cx="12" cy="12" r="12" fill={color} opacity="0.15" />
     <polyline
@@ -257,9 +257,9 @@ function BillingToggle({ yearly, onChange }) {
     >
       <span
         style={{
-          fontSize: "15px",
+          fontSize: "13px",
           fontWeight: yearly ? "500" : "700",
-          color: yearly ? "#6b6880" : "#1a1637",
+          color: yearly ? "var(--dark-muted, #6b6880)" : "var(--dark-title, #1a1637)",
         }}
       >
         Monthly
@@ -292,17 +292,17 @@ function BillingToggle({ yearly, onChange }) {
       </div>
       <span
         style={{
-          fontSize: "15px",
+          fontSize: "13px",
           fontWeight: yearly ? "700" : "500",
-          color: yearly ? "#1a1637" : "#6b6880",
+          color: yearly ? "var(--dark-title, #1a1637)" : "var(--dark-muted, #6b6880)",
         }}
       >
         Yearly
       </span>
       <span
         style={{
-          background: "#fef3c7",
-          color: "#d97706",
+          background: "var(--dark-warning-bg, #fef3c7)",
+          color: "var(--dark-warning, #d97706)",
           fontSize: "12px",
           fontWeight: "700",
           padding: "3px 8px",
@@ -396,11 +396,11 @@ function PricingCard({ plan }) {
   })();
 
   const cardStyle = {
-    background: "#ffffff",
+    background: "var(--color-surface)",
     borderRadius: "22px",
     padding: "36px 30px",
-    color: "#1a1637",
-    border: "1.5px solid #ece8f5",
+    color: "var(--dark-title, #1a1637)",
+    border: "1.5px solid var(--dark-border, #ece8f5)",
     position: "relative",
     zIndex: 1,
     flex: "0 0 330px",
@@ -417,17 +417,17 @@ function PricingCard({ plan }) {
   const ctaStyle = (() => {
     if (plan.ctaStyle === "dark" || plan.planCode === "PRO")
       return {
-        background: "#1a1637",
+        background: "var(--dark-selected, #1a1637)",
         color: "#ffffff",
         fontWeight: "700",
-        border: "1.5px solid #1a1637",
+        border: "1.5px solid var(--dark-accent, #1a1637)",
         boxShadow: "0 4px 12px rgba(26, 22, 55, 0.15)",
       };
     return {
       background: "transparent",
-      color: "#1a1637",
+      color: "var(--dark-title, #1a1637)",
       fontWeight: "700",
-      border: "1.5px solid #d1cce8",
+      border: "1.5px solid var(--dark-control, #d1cce8)",
     };
   })();
 
@@ -442,7 +442,7 @@ function PricingCard({ plan }) {
       onMouseLeave={(e) => {
         e.currentTarget.style.transform = "none";
         e.currentTarget.style.boxShadow = "0 4px 16px rgba(26, 22, 55, 0.04)";
-        e.currentTarget.style.borderColor = "#ece8f5";
+        e.currentTarget.style.borderColor = "var(--dark-border, #ece8f5)";
       }}
     >
       {/* Top Section (Header + Price + Features) */}
@@ -450,14 +450,14 @@ function PricingCard({ plan }) {
         {/* Header */}
         <div style={{ marginBottom: "16px" }}>
           <div
-            style={{ fontSize: "22px", fontWeight: "800", marginBottom: "4px", color: "#1a1637" }}
+            style={{ fontSize: "18px", fontWeight: "800", marginBottom: "4px", color: "var(--dark-title, #1a1637)" }}
           >
             {plan.name}
           </div>
           <div
             style={{
               fontSize: "13px",
-              color: "#6b6880",
+              color: "var(--dark-muted, #6b6880)",
               lineHeight: "1.35",
             }}
           >
@@ -474,10 +474,10 @@ function PricingCard({ plan }) {
             marginBottom: plan.discountPercent > 0 ? "6px" : "22px",
           }}
         >
-          <span style={{ fontSize: "38px", fontWeight: "900", lineHeight: 1, letterSpacing: "-0.5px" }}>
+          <span style={{ fontSize: "32.5px", fontWeight: "900", lineHeight: 1, letterSpacing: "-0.5px" }}>
             {formatVnd(plan.price)}
           </span>
-          <span style={{ fontSize: "14px", opacity: 0.65, marginBottom: "4px", fontWeight: "600" }}>
+          <span style={{ fontSize: "12.5px", opacity: 0.65, marginBottom: "4px", fontWeight: "600" }}>
             {plan.billingSuffix}
           </span>
         </div>
@@ -487,7 +487,7 @@ function PricingCard({ plan }) {
             <span style={{ textDecoration: "line-through", opacity: 0.65, fontSize: 13 }}>
               {formatVnd(plan.originalPrice)}
             </span>
-            <strong style={{ background: "#dcfce7", color: "#15803d", borderRadius: 999, padding: "3px 8px", fontSize: 11 }}>
+            <strong style={{ background: "var(--dark-success-bg, #dcfce7)", color: "var(--dark-success, #15803d)", borderRadius: 999, padding: "3px 8px", fontSize: 11 }}>
               SAVE {plan.discountPercent}%
             </strong>
           </div>
@@ -514,7 +514,7 @@ function PricingCard({ plan }) {
               }}
             >
               {f.included !== false ? (
-                <CheckIcon color="#5046e5" />
+                <CheckIcon color="var(--dark-accent, #5046e5)" />
               ) : (
                 <CrossIcon />
               )}
@@ -572,9 +572,9 @@ function SocialProof() {
         >
           <h2
             style={{
-              fontSize: "36px",
+              fontSize: "30.5px",
               fontWeight: "900",
-              color: "#1a1637",
+              color: "var(--dark-title, #1a1637)",
               margin: "0 0 16px",
               lineHeight: 1.2,
             }}
@@ -583,8 +583,8 @@ function SocialProof() {
           </h2>
           <p
             style={{
-              fontSize: "16px",
-              color: "#524f63",
+              fontSize: "14px",
+              color: "var(--dark-copy, #524f63)",
               lineHeight: 1.7,
               margin: "0 0 40px",
             }}
@@ -600,9 +600,9 @@ function SocialProof() {
               <div key={label}>
                 <div
                   style={{
-                    fontSize: "36px",
+                    fontSize: "30.5px",
                     fontWeight: "900",
-                    color: "#5046e5",
+                    color: "var(--dark-accent, #5046e5)",
                   }}
                 >
                   {number}
@@ -611,7 +611,7 @@ function SocialProof() {
                   style={{
                     fontSize: "12px",
                     fontWeight: "800",
-                    color: "#6b6880",
+                    color: "var(--dark-muted, #6b6880)",
                     letterSpacing: "1px",
                   }}
                 >
@@ -628,7 +628,7 @@ function SocialProof() {
             borderRadius: "20px",
             border: "1px solid rgba(99,82,229,0.1)",
             boxShadow: "0 8px 32px rgba(80,70,229,0.10)",
-            background: "#fff",
+            background: "var(--color-surface)",
             overflow: "hidden",
           }}
         >
@@ -651,8 +651,8 @@ function SocialProof() {
           <div style={{ padding: "24px 28px" }}>
             <p
               style={{
-                fontSize: "14px",
-                color: "#474554",
+                fontSize: "12.5px",
+                color: "var(--dark-copy, #474554)",
                 lineHeight: 1.7,
                 fontStyle: "italic",
                 margin: "0 0 12px",
@@ -662,7 +662,7 @@ function SocialProof() {
               analysis is a game-changer for final exams."
             </p>
             <div
-              style={{ fontSize: "13px", fontWeight: "700", color: "#1a1637" }}
+              style={{ fontSize: "13px", fontWeight: "700", color: "var(--dark-title, #1a1637)" }}
             >
               — Sarah J., Medical Student
             </div>
@@ -681,7 +681,7 @@ function Hero({ yearly, onToggle }) {
         style={{
           fontSize: "42px",
           fontWeight: "900",
-          color: "#1a1637",
+          color: "var(--dark-title, #1a1637)",
           margin: "0 0 16px",
           lineHeight: 1.15,
           letterSpacing: "-1px",
@@ -691,8 +691,8 @@ function Hero({ yearly, onToggle }) {
       </h1>
       <p
         style={{
-          fontSize: "16px",
-          color: "#524f63",
+          fontSize: "14px",
+          color: "var(--dark-copy, #524f63)",
           margin: "0 0 36px",
           lineHeight: 1.7,
           maxWidth: "480px",
