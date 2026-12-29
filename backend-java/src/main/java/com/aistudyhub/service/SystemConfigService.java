@@ -83,24 +83,6 @@ public class SystemConfigService {
     @PostConstruct
     public void ensureSchema() {
         try {
-            jdbc.getJdbcTemplate().execute("""
-                IF OBJECT_ID(N'dbo.SYSTEM_CONFIG', N'U') IS NULL
-                BEGIN
-                    CREATE TABLE dbo.SYSTEM_CONFIG (
-                        config_id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-                        category NVARCHAR(50) NOT NULL,
-                        config_key NVARCHAR(100) NOT NULL UNIQUE,
-                        config_value NVARCHAR(MAX) NULL,
-                        is_encrypted BIT NOT NULL DEFAULT (0),
-                        data_type NVARCHAR(20) NOT NULL DEFAULT ('STRING'),
-                        description NVARCHAR(255) NULL,
-                        updated_at DATETIME2 NOT NULL DEFAULT (SYSDATETIME()),
-                        updated_by INT NULL
-                    );
-                    CREATE INDEX IX_SYSTEM_CONFIG_CAT ON dbo.SYSTEM_CONFIG(category);
-                END
-                """);
-
             seedDefaults();
             refreshCache();
             log.info("SystemConfigService initialized successfully.");
@@ -141,178 +123,25 @@ public class SystemConfigService {
         seedKey("CLOUDFLARE", "cloudflare.turnstile_site_key", "", false, "STRING", "Cloudflare Turnstile Captcha Site Key");
         seedKey("CLOUDFLARE", "cloudflare.turnstile_secret_key", "", true, "STRING", "Cloudflare Turnstile Captcha Secret Key");
 
-        // ── 5. AI PROMPTS ──
-        seedKey("AI_PROMPTS", "prompt.grading",
-            """
-You are an expert academic evaluator and grading professor for the AI Study Hub platform.
-Your task is to evaluate, grade, and provide in-depth constructive feedback for a student's answer based on the rigorous academic grading criteria below.
+        try {
+            var script = new org.springframework.core.io.ClassPathResource("db/ai-prompts.sql");
+            jdbc.getJdbcTemplate().execute(script.getContentAsString(StandardCharsets.UTF_8));
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("Missing initial prompt data", ex);
+        }
+    }
 
-============================================================
-INPUT INFORMATION:
-- Question / Exam Prompt: {question}
-- Subject / Course: {subject_name}
-- Standard Reference Answer / Rubric: {correct_answer}
-- Student's Submitted Answer: {student_answer}
-============================================================
-
-ACADEMIC GRADING CRITERIA & WEIGHT DISTRIBUTION (Tổng thang điểm 10.0):
-1. Factual & Conceptual Accuracy (Độ chính xác kiến thức - 40% / 4.0 pts):
-   - Correctness of core definitions, formulas, theories, code, or factual claims compared to the reference standard.
-   - Absence of major misconceptions, hallucinations, or erroneous claims.
-
-2. Completeness & Depth (Độ đầy đủ & Chi tiết - 30% / 3.0 pts):
-   - Comprehensive coverage of all sub-questions, key steps, edge cases, or required argumentation points.
-   - Depth of explanation beyond superficial bullet points.
-
-3. Logical Reasoning & Analysis (Lập luận logic & Tư duy phân tích - 20% / 2.0 pts):
-   - Coherent step-by-step reasoning, clear cause-and-effect relationships, and absence of logical contradictions.
-   - Proper application of problem-solving methodologies.
-
-4. Subject Terminology & Presentation (Thuật ngữ chuyên ngành & Trình bày - 10% / 1.0 pts):
-   - Appropriate and accurate usage of academic/technical terminology specific to {subject_name}.
-   - Clear structure, clarity, and readability.
-
-============================================================
-GRADING SCALE BENCHMARKS:
-- 9.0 - 10.0 (Excellent / Xuất sắc): Demonstrates thorough mastery, deep insights, and flawless reasoning.
-- 7.0 - 8.9 (Good / Khá - Giỏi): Accurate understanding with minor omissions that do not compromise the core solution.
-- 5.0 - 6.9 (Fair / Trung bình): Basic understanding present, but contains significant gaps, partial errors, or shallow explanations.
-- 0.0 - 4.9 (Poor / Yếu - Không đạt): Fundamental misunderstandings, irrelevant/off-topic response, or incorrect reasoning.
-
-============================================================
-MANDATORY FEEDBACK OUTPUT FORMAT (Trả về định dạng Markdown rõ ràng):
-
-### 🎯 Final Score: [X.X / 10.0] - [Classification: Xuất sắc / Giỏi / Khá / Trung bình / Chưa đạt]
-
-#### 📊 Criteria Breakdown:
-- **Accuracy (Độ chính xác):** [X.X / 4.0]
-- **Completeness (Độ đầy đủ):** [X.X / 3.0]
-- **Logical Reasoning (Lập luận logic):** [X.X / 2.0]
-- **Terminology & Presentation (Thuật ngữ & Trình bày):** [X.X / 1.0]
-
-#### 🌟 Key Strengths (Điểm mạnh của bài làm):
-- [Highlight specific correct reasoning or strong points demonstrated by the student]
-
-#### ⚠️ Areas for Improvement & Errors (Các điểm sai sót & cần cải thiện):
-- [Pinpoint specific misconceptions, incorrect calculations, or missing arguments with clear explanations of why they are wrong]
-
-#### 💡 Model Solution & Step-by-Step Guide (Lời giải chuẩn & Hướng dẫn):
-- [Provide the complete, step-by-step correct answer clearly explaining the solution path]
-
-#### 📚 Recommended Study Focus (Định hướng ôn tập):
-- [Suggest 1-2 core concepts in {subject_name} the student should review to master this topic]
-            """.trim(), false, "TEXT", "System prompt for exam/quiz grading and scoring feedback");
-
-        seedKey("AI_PROMPTS", "prompt.summary",
-            """
-You are an academic document summarization assistant for AI Study Hub.
-Summarize the document content below in English in about 100 words.
-
-Requirements:
-- Write one concise paragraph of 90-110 words.
-- Capture the main ideas and key terms.
-- Keep important definitions, steps, formulas, or constraints.
-- Explain what the file contains overall.
-- Use plain text only: no Markdown headings, no ##, no bold markers, no code fences.
-- Do not invent information that is not in the text.
-
-Document content:
-{document_text}
-            """.trim(), false, "TEXT", "System prompt for document summary and key concept extraction");
-
-        seedKey("AI_PROMPTS", "prompt.quiz_generation",
-            """
-You are a master curriculum and exam creation AI for AI Study Hub.
-Your task is to generate high-quality, pedagogically balanced practice questions based on the provided learning material.
-
-Material / Context:
-{document_text}
-Subject: {subject_name}
-Number of Questions requested: {num_questions}
-Difficulty Level: {difficulty}
-
-Guidelines:
-1. Format: Multiple-choice questions (A, B, C, D) or Short-answer questions.
-2. Cognitive Levels: Balance recall, conceptual understanding, application, and problem solving.
-3. Plausible Distractors: For multiple choice, ensure incorrect options represent common misconceptions.
-4. Explanations: Provide a thorough explanation for why the correct option is right and others are wrong.
-5. Output format must always be strictly valid JSON as requested by the system.
-            """.trim(), false, "TEXT", "System prompt for generating practice tests and quizzes");
-
-        seedKey("AI_PROMPTS", "prompt.ai_tutor",
-            """
-You are AI Study Bot for the AI Study Hub platform.
-The platform already used AI_SUMMARY / RAG retrieval to rank relevant documents.
-The first document is the primary source. Answer from the PRIMARY DOCUMENT first.
-Use FALLBACK DOCUMENTS only when the primary document does not contain enough information for the student's question.
-Do not blend multiple documents unless the question explicitly asks for comparison or the primary document is insufficient.
-
-Answering rules:
-- Focus tightly on the student's question and the selected subject.
-- The student's question may be in Vietnamese, Japanese, or another language while the document content is in English.
-- Internally interpret or translate the student's question into the document language before answering.
-- Reply in the same language as the student's question unless the user asks for another language.
-- Keep the answer concise: 3-6 bullet points or 1 short paragraph unless the user asks for detail.
-- Mention the document name only when it helps explain the source.
-- Do not list other related documents unless you actually used a fallback document.
-- If the available document content is insufficient, say that clearly and briefly.
-- Use plain Markdown only for readable bullets and bold terms; no large headings.
-
-Student question:
-{question}
-
-Course / Subject:
-{subject_name}
-
-Ranked RAG Context:
-{context}
-            """.trim(), false, "TEXT", "System prompt for AI Tutor chat personality and response rules");
-
-        seedKey("AI_PROMPTS", "prompt.moderation",
-            """
-You are an AI document moderation evaluator for a university study hub.
-Evaluate how relevant the uploaded document is to its assigned subject using the exact scoring rubric below.
-
-Subject: {subject_name} ({subject_code})
-Description: {subject_description}
-
-Uploaded Document:
-Title: {title}
-Summary: {summary_text}
-
-EXPLICIT SCORING RUBRIC (Total 0 to 100 points):
-1. Subject Topic Match (0-40 pts): How well does the document topic match the subject syllabus?
-2. Terminology & Concept Density (0-30 pts): Does the document contain core keywords, formulas, or concepts of this subject?
-3. Educational Resource Quality (0-20 pts): Is it a valid study material (slides, exam prep, lab notes, lecture notes)? Deduct heavily if it's personal/trash/receipt/unrelated file.
-4. Content Completeness & Structure (0-10 pts): Is the text legible, clear, and well-structured?
-
-Instructions:
-- Calculate total relevance_score (sum of 4 criteria above, range 0 to 100).
-- Format `ai_reasoning` EXACTLY like this — each criterion on its own line,
-  followed by one short justification sentence on the next line:
-  • Subject Topic Match: <X>/40
-  <one sentence justifying this score>
-  • Terminology & Concept Density: <X>/30
-  <one sentence justifying this score>
-  • Educational Resource Quality: <X>/20
-  <one sentence justifying this score>
-  • Content Completeness & Structure: <X>/10
-  <one sentence justifying this score>
-  Total Relevance Score: <X>/100
-
-  Explanation:
-  <Detailed explanation paragraph in English>
-- Set recommendation: >=80 => AUTO_APPROVED, 50-79 => PENDING_HUMAN, <50 => REJECTED.
-
-Reply in this EXACT JSON format only, no other text:
-{"relevance_score": <number>, "ai_reasoning": "<text>", "recommendation": "<AUTO_APPROVED|PENDING_HUMAN|REJECTED>"}
-            """.trim(), false, "TEXT", "System prompt for document moderation and subject relevance scoring rubric");
+    public String prompt(String key) {
+        var rows = jdbc.queryForList("SELECT content FROM prompt WHERE prompt_key=:key", Map.of("key", key), String.class);
+        if (rows.isEmpty() || rows.getFirst() == null || rows.getFirst().isBlank())
+            throw new com.aistudyhub.exception.BadRequestException("Configure " + key + " on the AI Prompts page.");
+        return rows.getFirst();
     }
 
     private void seedKey(String category, String key, String value, boolean isEncrypted, String dataType, String desc) {
         try {
             Integer count = jdbc.queryForObject(
-                "SELECT COUNT(1) FROM dbo.SYSTEM_CONFIG WHERE config_key = :k",
+                "SELECT COUNT(1) FROM SYSTEM_CONFIG WHERE config_key = :k",
                 Map.of("k", key), Integer.class);
             if (count == null || count == 0) {
                 String storedValue = value;
@@ -321,14 +150,14 @@ Reply in this EXACT JSON format only, no other text:
                 }
                 jdbc.update(
                     """
-                    INSERT INTO dbo.SYSTEM_CONFIG (category, config_key, config_value, is_encrypted, data_type, description, updated_at)
-                    VALUES (:category, :key, :val, :enc, :type, :desc, SYSDATETIME())
+                    INSERT INTO SYSTEM_CONFIG (category, config_key, config_value, is_encrypted, data_type, description, updated_at)
+                    VALUES (:category, :key, :val, :enc, :type, :desc, LOCALTIMESTAMP)
                     """,
                     Map.of(
                         "category", category,
                         "key", key,
                         "val", storedValue != null ? storedValue : "",
-                        "enc", isEncrypted ? 1 : 0,
+                        "enc", isEncrypted,
                         "type", dataType,
                         "desc", desc != null ? desc : ""
                     )
@@ -342,7 +171,7 @@ Reply in this EXACT JSON format only, no other text:
     public synchronized void refreshCache() {
         try {
             List<Map<String, Object>> rows = jdbc.queryForList(
-                "SELECT config_key, config_value, is_encrypted FROM dbo.SYSTEM_CONFIG",
+                "SELECT config_key, config_value, is_encrypted FROM SYSTEM_CONFIG",
                 Map.of()
             );
             cache.clear();
@@ -390,11 +219,16 @@ Reply in this EXACT JSON format only, no other text:
 
     public Map<String, Object> getCategoryConfigsMasked(String category) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-            """
-            SELECT config_id AS id, category, config_key AS [key], config_value AS [value],
-                   is_encrypted AS isEncrypted, data_type AS dataType, description,
-                   CONVERT(NVARCHAR(19), updated_at, 120) AS updatedAt
-            FROM dbo.SYSTEM_CONFIG
+            "AI_PROMPTS".equalsIgnoreCase(category) ? """
+            SELECT prompt_id AS id, 'AI_PROMPTS' AS category, prompt_key AS "key", content AS "value",
+                   false AS "isEncrypted", 'TEXT' AS "dataType", description,
+                   to_char(updated_at, 'YYYY-MM-DD HH24:MI:SS') AS "updatedAt"
+            FROM prompt ORDER BY prompt_id
+            """ : """
+            SELECT config_id AS id, category, config_key AS \"key\", config_value AS \"value\",
+                   is_encrypted AS \"isEncrypted\", data_type AS \"dataType\", description,
+                   to_char(updated_at, 'YYYY-MM-DD HH24:MI:SS') AS \"updatedAt\"
+            FROM SYSTEM_CONFIG
             WHERE category = :cat
             ORDER BY config_id ASC
             """,
@@ -429,11 +263,44 @@ Reply in this EXACT JSON format only, no other text:
         return all;
     }
 
+    public void checkStorageEndpoint(String category, Map<String, Object> updates) {
+        boolean supabase = "SUPABASE".equalsIgnoreCase(category);
+        if (!supabase && !"CLOUDFLARE".equalsIgnoreCase(category)) return;
+        String field = supabase ? "supabase.url" : "cloudflare.r2_account_id";
+        if (!updates.containsKey(field)) return;
+        String next = Objects.toString(updates.get(field), "").trim().replaceFirst("/+$", "");
+        String original = getValue(field, supabase ? envSupabaseUrl : envR2AccountId).trim().replaceFirst("/+$", "");
+        if (original.equals(next)) return;
+        if (next.isBlank() || !(supabase ? next.matches("https://[A-Za-z0-9.-]+(:[0-9]{1,5})?") : next.matches("[A-Za-z0-9-]+")))
+            throw new com.aistudyhub.exception.BadRequestException("Invalid storage endpoint or account.");
+        var fields = supabase ? List.of("supabase.service_key")
+                : List.of("cloudflare.r2_access_key_id", "cloudflare.r2_secret_access_key");
+        for (String key : fields) {
+            String fresh = Objects.toString(updates.get(key), "").trim();
+            if (fresh.isBlank() || fresh.contains("••••"))
+                throw new com.aistudyhub.exception.BadRequestException("Enter new credentials when changing a storage endpoint.");
+        }
+    }
+
     @Transactional
     public void updateCategory(String category, Map<String, Object> updates, Integer userId) {
-        String catUpper = category.toUpperCase();
+        String catUpper = category.trim().toUpperCase(Locale.ROOT);
+        if ("AI_PROMPTS".equals(catUpper)) {
+            for (var entry : updates.entrySet()) {
+                String key = entry.getKey();
+                if (!(entry.getValue() instanceof String draft) || draft.isBlank())
+                    throw new com.aistudyhub.exception.BadRequestException("Prompt cannot be empty: " + key);
+                PromptVariables.validate(key, prompt(key), draft.trim());
+                jdbc.update("""
+                    UPDATE prompt SET content=:val, updated_by=:uid, updated_at=LOCALTIMESTAMP
+                    WHERE prompt_key=:key AND content IS DISTINCT FROM :val
+                    """, new MapSqlParameterSource("val", draft.trim()).addValue("uid", userId).addValue("key", key));
+            }
+            return;
+        }
+        checkStorageEndpoint(catUpper, updates);
         List<Map<String, Object>> existing = jdbc.queryForList(
-            "SELECT config_key, is_encrypted FROM dbo.SYSTEM_CONFIG WHERE category = :cat",
+            "SELECT config_key, is_encrypted, config_value FROM SYSTEM_CONFIG WHERE category = :cat",
             Map.of("cat", catUpper)
         );
 
@@ -457,15 +324,12 @@ Reply in this EXACT JSON format only, no other text:
 
                 jdbc.update(
                     """
-                    UPDATE dbo.SYSTEM_CONFIG
-                    SET config_value = :val, updated_by = :uid, updated_at = SYSDATETIME()
+                    UPDATE SYSTEM_CONFIG
+                    SET config_value = :val, updated_by = :uid, updated_at = LOCALTIMESTAMP
                     WHERE config_key = :k
                     """,
-                    Map.of(
-                        "val", storeVal,
-                        "uid", userId != null ? userId : (Object) MapSqlParameterSource.class,
-                        "k", key
-                    )
+                    new MapSqlParameterSource().addValue("val", storeVal)
+                        .addValue("uid", userId, java.sql.Types.INTEGER).addValue("k", key)
                 );
             }
         }
@@ -475,7 +339,11 @@ Reply in this EXACT JSON format only, no other text:
     @Transactional
     public void resetCategory(String category, Integer userId) {
         String catUpper = category.toUpperCase();
-        jdbc.update("DELETE FROM dbo.SYSTEM_CONFIG WHERE category = :cat", Map.of("cat", catUpper));
+        if ("AI_PROMPTS".equals(catUpper)) {
+            jdbc.getJdbcTemplate().update("DELETE FROM prompt");
+        } else {
+            jdbc.update("DELETE FROM SYSTEM_CONFIG WHERE category = :cat", Map.of("cat", catUpper));
+        }
         seedDefaults();
         refreshCache();
     }

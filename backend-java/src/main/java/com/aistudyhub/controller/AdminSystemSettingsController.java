@@ -1,6 +1,5 @@
 package com.aistudyhub.controller;
 
-import com.aistudyhub.service.AiProviderConfigService;
 import com.aistudyhub.service.CloudflareR2StorageService;
 import com.aistudyhub.service.SystemConfigService;
 import jakarta.mail.internet.MimeMessage;
@@ -32,9 +31,8 @@ public class AdminSystemSettingsController {
     private static final Logger log = LoggerFactory.getLogger(AdminSystemSettingsController.class);
 
     private final SystemConfigService systemConfigService;
+    private final com.aistudyhub.security.CurrentUser currentUser;
     private final CloudflareR2StorageService cloudflareR2StorageService;
-    private final AiProviderConfigService aiProviderConfigService;
-    private final WebClient.Builder webClientBuilder;
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> getAllSettings() {
@@ -51,7 +49,7 @@ public class AdminSystemSettingsController {
             @PathVariable String category,
             @RequestBody Map<String, Object> updates,
             Authentication auth) {
-        Integer userId = null; // can be parsed from auth if needed
+        Integer userId = currentUser.id();
         systemConfigService.updateCategory(category, updates, userId);
         return ResponseEntity.ok(systemConfigService.getCategoryConfigsMasked(category));
     }
@@ -92,7 +90,7 @@ public class AdminSystemSettingsController {
             sha256Hmac.doFinal("test=123".getBytes(StandardCharsets.UTF_8));
 
             // Verify with PayOS merchant gateway
-            WebClient client = webClientBuilder.baseUrl("https://api-merchant.payos.vn").build();
+            WebClient client = WebClient.create("https://api-merchant.payos.vn");
             try {
                 // Perform lightweight request with headers
                 client.get()
@@ -197,6 +195,7 @@ public class AdminSystemSettingsController {
     @PostMapping("/supabase/test")
     public ResponseEntity<Map<String, Object>> testSupabaseConnection(@RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> req = body != null ? body : Map.of();
+        systemConfigService.checkStorageEndpoint("SUPABASE", req);
         String url = String.valueOf(req.getOrDefault("supabase.url", "")).trim();
         String key = String.valueOf(req.getOrDefault("supabase.service_key", "")).trim();
         String bucket = String.valueOf(req.getOrDefault("supabase.bucket", "")).trim();
@@ -213,7 +212,7 @@ public class AdminSystemSettingsController {
         }
 
         try {
-            WebClient client = webClientBuilder.baseUrl(url).build();
+            WebClient client = WebClient.create(url);
             Map<?, ?> response = client.get()
                 .uri("/storage/v1/bucket/" + bucket)
                 .header("apikey", key)
@@ -238,6 +237,7 @@ public class AdminSystemSettingsController {
     @PostMapping("/cloudflare/test")
     public ResponseEntity<Map<String, Object>> testCloudflareConnection(@RequestBody(required = false) Map<String, Object> body) {
         Map<String, Object> req = body != null ? body : Map.of();
+        systemConfigService.checkStorageEndpoint("CLOUDFLARE", req);
         String accountId = String.valueOf(req.getOrDefault("cloudflare.r2_account_id", "")).trim();
         String accessKey = String.valueOf(req.getOrDefault("cloudflare.r2_access_key_id", "")).trim();
         String secretKey = String.valueOf(req.getOrDefault("cloudflare.r2_secret_access_key", "")).trim();
@@ -256,17 +256,12 @@ public class AdminSystemSettingsController {
         }
 
         try {
-            boolean available = cloudflareR2StorageService.isConfigured();
-            return ResponseEntity.ok(Map.of(
-                "success", available,
-                "message", available
-                    ? "Cloudflare R2 S3 credentials verified and ready for bucket '" + bucket + "'."
-                    : "Cloudflare R2 is not fully configured. Please fill Account ID, Access Key ID, Secret Key, and Bucket."
-            ));
+            cloudflareR2StorageService.checkBucket(accountId, accessKey, secretKey, bucket);
+            return ResponseEntity.ok(Map.of("success", true, "message", "Connected to R2 bucket '" + bucket + "'."));
         } catch (Exception ex) {
             return ResponseEntity.ok(Map.of(
                 "success", false,
-                "message", "Cloudflare R2 test failed: " + ex.getMessage()
+                "message", "Could not access the Cloudflare R2 bucket. Check the account, keys, bucket and permissions."
             ));
         }
     }
@@ -276,16 +271,24 @@ public class AdminSystemSettingsController {
     public ResponseEntity<Map<String, Object>> testPromptGeneration(@RequestBody Map<String, Object> body) {
         String promptKey = String.valueOf(body.getOrDefault("promptKey", "prompt.grading")).trim();
         String promptText = String.valueOf(body.getOrDefault("promptText", "")).trim();
-        if (promptText.isBlank()) {
-            promptText = systemConfigService.getValue(promptKey);
-        }
+        if (!promptKey.startsWith("prompt.")) throw new com.aistudyhub.exception.BadRequestException("Invalid prompt key");
+        if (promptText.isBlank()) promptText = systemConfigService.prompt(promptKey);
+
+        com.aistudyhub.service.PromptVariables.validate(promptKey, systemConfigService.prompt(promptKey), promptText);
 
         // Fill sample variables
         String populated = promptText
+            .replace("{message}", "Giải thích TCP và UDP")
+            .replace("{title}", "Transport protocols")
+            .replace("{subject_code}", "NET101")
+            .replace("{subject_description}", "Computer networks")
+            .replace("{summary_text}", "A guide to TCP and UDP.")
+            .replace("{question_type}", "Multiple Choice")
             .replace("{question}", "Explain the difference between TCP and UDP.")
             .replace("{subject_name}", "Computer Networking (CS-201)")
             .replace("{correct_answer}", "TCP is connection-oriented, reliable with 3-way handshake and error checking. UDP is connectionless, faster, suitable for streaming.")
             .replace("{student_answer}", "TCP is reliable and slower because it checks packets. UDP is fast and sends without checking.")
+            .replace("{text}", "A short sample document.")
             .replace("{document_text}", "Introduction to Algorithms: Binary Search operates on sorted arrays in O(log n) time complexity by dividing search space in half.")
             .replace("{num_questions}", "3")
             .replace("{difficulty}", "Medium")

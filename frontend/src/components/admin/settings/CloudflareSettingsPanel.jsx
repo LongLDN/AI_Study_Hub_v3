@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { adminService } from '../../../services/adminService';
-import { CloudflareIcon } from '../../common/BrandIcons';
+import { Cloud, Eye, EyeOff, HardDrive, Save, ShieldCheck, Zap } from 'lucide-react';
 
-export default function CloudflareSettingsPanel() {
+export default function CloudflareSettingsPanel({ onSaved, embedded = false }) {
   const [form, setForm] = useState({
     'cloudflare.r2_account_id': '',
     'cloudflare.r2_access_key_id': '',
@@ -67,6 +67,7 @@ export default function CloudflareSettingsPanel() {
       await adminService.updateCategorySettings('CLOUDFLARE', form);
       setMsg({ type: 'success', text: '✅ Cloudflare configuration saved successfully.' });
       await loadSettings();
+      onSaved?.();
     } catch (err) {
       setMsg({ type: 'error', text: err.message || 'Failed to save Cloudflare settings.' });
     } finally {
@@ -76,34 +77,38 @@ export default function CloudflareSettingsPanel() {
 
   return (
     <div className="as-section">
-      <div className="as-section-header">
-        <div className="as-section-icon" style={{ background: '#fff7ed', borderRadius: 10, padding: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <CloudflareIcon size={26} />
+      {!embedded && (
+        <div className="as-section-header">
+          <div className="as-section-icon"><Cloud size={21} aria-hidden="true" /></div>
+          <div>
+            <h2 className="as-section-title">Cloudflare R2 Storage & Turnstile Protection</h2>
+            <p className="as-section-desc">Manage Cloudflare R2 object storage credentials (S3-compatible, zero egress fees) and Turnstile bot protection keys.</p>
+          </div>
         </div>
-        <div>
-          <h2 className="as-section-title">Cloudflare R2 Storage & Turnstile Protection</h2>
-          <p className="as-section-desc">Manage Cloudflare R2 object storage credentials (S3-compatible, zero egress fees) and Turnstile bot protection keys.</p>
-        </div>
-      </div>
+      )}
 
       <div className="as-section-body">
         {msg.text && (
-          <div style={{
-            padding: '10px 14px', borderRadius: 8, marginBottom: 16, fontSize: 13,
-            background: msg.type === 'success' ? '#ecfdf5' : '#fef2f2',
-            color: msg.type === 'success' ? '#047857' : '#b91c1c',
-            border: `1px solid ${msg.type === 'success' ? '#a7f3d0' : '#fecaca'}`,
-          }}>
+          <div className={msg.type === "error" ? "error-message" : undefined}
+            role="status"
+            style={{
+              padding: '10px 14px', borderRadius: 10, fontSize: 13,
+              background: msg.type === 'success' ? 'var(--dark-success-bg, #ecfdf5)' : 'var(--dark-danger-bg, #fef2f2)',
+              color: msg.type === 'success' ? 'var(--dark-success, #047857)' : 'var(--dark-danger, #b91c1c)',
+              border: `1px solid ${msg.type === 'success' ? 'var(--dark-success, #059669)' : 'var(--dark-danger, #dc2626)'}`,
+            }}
+          >
             {msg.text}
           </div>
         )}
 
         {/* ── Sub-section: R2 Storage ── */}
-        <div style={{ marginBottom: 20 }}>
-          <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1f2937', margin: '0 0 12px' }}>
-            📦 Cloudflare R2 Object Storage (S3 API)
+        <div className="storage-subpanel">
+          <h3 className="storage-subtitle">
+            <HardDrive size={15} aria-hidden="true" />
+            <span>Cloudflare R2 Object Storage (S3 API)</span>
           </h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
             <div className="as-form-group">
               <label className="as-form-label">Account ID</label>
               <input
@@ -127,7 +132,7 @@ export default function CloudflareSettingsPanel() {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, marginBottom: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
             <div className="as-form-group">
               <label className="as-form-label">Access Key ID</label>
               <input
@@ -148,14 +153,17 @@ export default function CloudflareSettingsPanel() {
                   className="as-form-input"
                   value={form['cloudflare.r2_secret_access_key']}
                   onChange={e => setForm(f => ({ ...f, 'cloudflare.r2_secret_access_key': e.target.value }))}
-                  style={{ paddingRight: 60 }}
+                  style={{ paddingRight: 92 }}
                 />
                 <button
                   type="button"
+                  className="as-email-toggle-pass"
+                  aria-label={showR2Secret ? 'Hide R2 secret' : 'Show R2 secret'}
+                  title={showR2Secret ? 'Hide R2 secret' : 'Show R2 secret'}
                   onClick={() => setShowR2Secret(!showR2Secret)}
-                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 12, color: '#6b7280', cursor: 'pointer' }}
                 >
-                  {showR2Secret ? 'Hide' : 'Show'}
+                  {showR2Secret ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                  <span>{showR2Secret ? 'Hide' : 'Show'}</span>
                 </button>
               </div>
             </div>
@@ -173,14 +181,15 @@ export default function CloudflareSettingsPanel() {
           </div>
         </div>
 
-        <div className="as-divider" style={{ margin: '20px 0' }} />
+        <div className="as-divider" style={{ margin: '6px 0' }} />
 
         {/* ── Sub-section: Turnstile Bot Protection ── */}
-        <div>
-          <h3 style={{ fontSize: 14, fontWeight: 700, color: '#1f2937', margin: '0 0 12px' }}>
-            🤖 Cloudflare Turnstile (Smart Captcha Bot Protection)
+        <div className="storage-subpanel">
+          <h3 className="storage-subtitle">
+            <ShieldCheck size={15} aria-hidden="true" />
+            <span>Cloudflare Turnstile (Smart Captcha Bot Protection)</span>
           </h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
             <div className="as-form-group">
               <label className="as-form-label">Turnstile Site Key</label>
               <input
@@ -201,14 +210,17 @@ export default function CloudflareSettingsPanel() {
                   className="as-form-input"
                   value={form['cloudflare.turnstile_secret_key']}
                   onChange={e => setForm(f => ({ ...f, 'cloudflare.turnstile_secret_key': e.target.value }))}
-                  style={{ paddingRight: 60 }}
+                  style={{ paddingRight: 92 }}
                 />
                 <button
                   type="button"
+                  className="as-email-toggle-pass"
+                  aria-label={showTurnstileSecret ? 'Hide Turnstile secret' : 'Show Turnstile secret'}
+                  title={showTurnstileSecret ? 'Hide Turnstile secret' : 'Show Turnstile secret'}
                   onClick={() => setShowTurnstileSecret(!showTurnstileSecret)}
-                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 12, color: '#6b7280', cursor: 'pointer' }}
                 >
-                  {showTurnstileSecret ? 'Hide' : 'Show'}
+                  {showTurnstileSecret ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                  <span>{showTurnstileSecret ? 'Hide' : 'Show'}</span>
                 </button>
               </div>
             </div>
@@ -216,17 +228,15 @@ export default function CloudflareSettingsPanel() {
         </div>
       </div>
 
-      <div className="as-section-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="as-section-footer storage-panel-footer">
         <button
           type="button"
+          className="storage-test-btn"
           onClick={handleTest}
           disabled={testing}
-          style={{
-            padding: '9px 16px', borderRadius: 8, background: '#f3f4f6', border: '1px solid #d1d5db',
-            color: '#374151', fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-          }}
         >
-          {testing ? 'Testing...' : '⚡ Test R2 Connection'}
+          <Zap size={14} aria-hidden="true" />
+          <span>{testing ? 'Testing...' : 'Test R2 Connection'}</span>
         </button>
 
         <button
@@ -235,7 +245,8 @@ export default function CloudflareSettingsPanel() {
           onClick={handleSave}
           disabled={saving}
         >
-          {saving ? 'Saving...' : 'Save Cloudflare Configuration'}
+          <Save size={15} aria-hidden="true" />
+          <span>{saving ? 'Saving...' : 'Save Cloudflare Configuration'}</span>
         </button>
       </div>
     </div>

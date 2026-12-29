@@ -10,6 +10,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/storage-settings")
+@org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
 @RequiredArgsConstructor
 public class StorageSettingsController {
     private final StorageSettingsService service;
@@ -23,6 +24,7 @@ public class StorageSettingsController {
     @PutMapping
     public Map<String, Object> save(@RequestBody Map<String, Object> body, Authentication authentication) {
         Integer userId = authentication != null && authentication.getPrincipal() instanceof User user ? user.getUserId() : null;
-        return service.save(String.valueOf(body.get("provider")), userId);
+        return service.save(String.valueOf(body.get("provider")),
+                body.get("convertedProvider") == null ? null : String.valueOf(body.get("convertedProvider")), userId);
     }
 }

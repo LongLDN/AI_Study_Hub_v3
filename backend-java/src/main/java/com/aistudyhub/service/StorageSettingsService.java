@@ -59,11 +59,13 @@ public class StorageSettingsService {
 
     private String getEffectiveSupabaseKey() {
         String val = systemConfigService != null ? systemConfigService.getValue("supabase.service_key") : "";
+        if (!getEffectiveSupabaseUrl().replaceFirst("/+$", "").equals(
+                supabaseUrl == null ? "" : supabaseUrl.trim().replaceFirst("/+$", ""))) return val == null ? "" : val.trim();
         if (!notBlank(val)) val = systemConfigService != null ? systemConfigService.getValue("supabase.anon_key") : "";
         return notBlank(val) ? val.trim() : (supabaseKey != null ? supabaseKey.trim() : "");
     }
 
-    private String getEffectiveSupabaseBucket() {
+    String getEffectiveSupabaseBucket() {
         String val = systemConfigService != null ? systemConfigService.getValue("supabase.bucket") : "";
         return notBlank(val) ? val.trim() : (supabaseBucket != null ? supabaseBucket.trim() : "documents");
     }
@@ -78,28 +80,38 @@ public class StorageSettingsService {
 
     @PostConstruct
     public void ensureSchema() {
-        jdbc.execute("""
-            IF OBJECT_ID(N'dbo.STORAGE_SETTINGS', N'U') IS NULL
-            CREATE TABLE dbo.STORAGE_SETTINGS (
-                setting_id INT NOT NULL PRIMARY KEY CHECK (setting_id = 1),
-                provider NVARCHAR(20) NOT NULL,
-                updated_at DATETIME2 NOT NULL DEFAULT SYSDATETIME(),
-                updated_by INT NULL
-            )
-            """);
         jdbc.update("""
-            IF NOT EXISTS (SELECT 1 FROM dbo.STORAGE_SETTINGS WHERE setting_id = 1)
-            INSERT INTO dbo.STORAGE_SETTINGS (setting_id, provider) VALUES (1, ?)
+            INSERT INTO STORAGE_SETTINGS (setting_id, provider) VALUES (1, ?) ON CONFLICT (setting_id) DO NOTHING
             """, normalize(defaultProvider));
     }
 
     public String provider() {
         try {
-            String value = jdbc.queryForObject("SELECT provider FROM dbo.STORAGE_SETTINGS WHERE setting_id = 1", String.class);
+            String value = jdbc.queryForObject("SELECT provider FROM STORAGE_SETTINGS WHERE setting_id = 1", String.class);
             return normalize(value);
         } catch (Exception ignored) {
             return normalize(defaultProvider);
         }
+    }
+
+    public String providerForUpload(String originalName) {
+        return originalName.toLowerCase(Locale.ROOT).endsWith(".pdf") ? provider() : convertedProvider();
+    }
+
+    private String convertedProvider() {
+        return normalize(jdbc.queryForObject(
+                "SELECT COALESCE(converted_provider, provider) FROM STORAGE_SETTINGS WHERE setting_id = 1",
+                String.class));
+    }
+
+    WebClient supabaseClient() {
+        String key = getEffectiveSupabaseKey();
+        return supabaseWebClient.mutate().baseUrl(supabaseBaseUrl())
+                .defaultHeader("apikey", key).defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + key).build();
+    }
+
+    String supabaseBaseUrl() {
+        return getEffectiveSupabaseUrl().replaceFirst("/+$", "");
     }
 
     public Map<String, Object> publicSettings() {
@@ -108,6 +120,7 @@ public class StorageSettingsService {
         boolean r2Configured = isR2Configured();
         return Map.of(
             "provider", provider.toLowerCase(Locale.ROOT),
+            "convertedProvider", convertedProvider().toLowerCase(Locale.ROOT),
             "supabaseConfigured", supabaseConfigured,
             "r2Configured", r2Configured
         );
@@ -141,9 +154,9 @@ public class StorageSettingsService {
         long includedBytes = SUPABASE_INCLUDED_BYTES + R2_INCLUDED_BYTES;
 
         Map<String, Object> tracked = jdbc.queryForObject("""
-                SELECT COALESCE(SUM(COALESCE(document_size, 0)), 0) AS usedBytes,
-                       COUNT(*) AS objectCount
-                FROM dbo.DOCUMENT
+                SELECT COALESCE(SUM(COALESCE(document_size, 0)), 0) AS \"usedBytes\",
+                       COUNT(*) AS \"objectCount\"
+                FROM DOCUMENT
                 WHERE document_url IS NOT NULL
                 """, (rs, rowNum) -> Map.of(
                 "usedBytes", rs.getLong("usedBytes"),
@@ -158,6 +171,7 @@ public class StorageSettingsService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("activeProvider", provider().toLowerCase(Locale.ROOT));
+        result.put("convertedProvider", convertedProvider().toLowerCase(Locale.ROOT));
         result.put("total", total);
         result.put("supabase", supabase);
         result.put("r2", r2);
@@ -167,18 +181,27 @@ public class StorageSettingsService {
     }
 
     @Transactional
-    public Map<String, Object> save(String value, Integer updatedBy) {
+    public Map<String, Object> save(String value, String converted, Integer updatedBy) {
         String provider = normalize(value);
+        String convertedProvider = converted == null ? provider : normalize(converted);
+        requireConfigured(provider);
+        requireConfigured(convertedProvider);
+        jdbc.update("""
+            UPDATE STORAGE_SETTINGS SET provider = ?, converted_provider = ?,
+                updated_at = LOCALTIMESTAMP, updated_by = ? WHERE setting_id = 1
+            """, provider, convertedProvider, updatedBy);
+        cachedUsage = null;
+        cachedUsageAt = null;
+        return publicSettings();
+    }
+
+    private void requireConfigured(String provider) {
         if ("R2".equals(provider) && !isR2Configured()) {
             throw new IllegalArgumentException("Cloudflare R2 is not fully configured. Please set R2 credentials in Cloudflare settings first.");
         }
         if ("SUPABASE".equals(provider) && !isSupabaseConfigured()) {
             throw new IllegalArgumentException("Supabase Storage is not fully configured. Please set Supabase credentials in Supabase settings first.");
         }
-        jdbc.update("UPDATE dbo.STORAGE_SETTINGS SET provider = ?, updated_at = SYSDATETIME(), updated_by = ? WHERE setting_id = 1", provider, updatedBy);
-        cachedUsage = null;
-        cachedUsageAt = null;
-        return publicSettings();
     }
 
     private String normalize(String value) {
@@ -188,7 +211,7 @@ public class StorageSettingsService {
     }
 
     private Map<String, Object> supabaseUsage() {
-        boolean configured = notBlank(supabaseUrl) && notBlank(supabaseKey) && notBlank(supabaseBucket);
+        boolean configured = isSupabaseConfigured();
         if (!configured) return providerUsage(false, false, 0L, 0L, SUPABASE_INCLUDED_BYTES, "Not configured");
 
         try {
@@ -199,10 +222,8 @@ public class StorageSettingsService {
             while (!prefixes.isEmpty()) {
                 String prefix = prefixes.removeFirst();
                 for (int offset = 0; ; offset += LIST_PAGE_SIZE) {
-                    List<Map<String, Object>> items = supabaseWebClient.post()
-                            .uri("/storage/v1/object/list/" + supabaseBucket)
-                            .header("apikey", supabaseKey)
-                            .header(HttpHeaders.AUTHORIZATION, "Bearer " + supabaseKey)
+                    List<Map<String, Object>> items = supabaseClient().post()
+                            .uri("/storage/v1/object/list/" + getEffectiveSupabaseBucket())
                             .contentType(MediaType.APPLICATION_JSON)
                             .bodyValue(Map.of(
                                     "prefix", prefix,

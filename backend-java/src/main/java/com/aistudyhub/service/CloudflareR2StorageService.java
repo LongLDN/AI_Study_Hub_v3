@@ -1,6 +1,6 @@
 package com.aistudyhub.service;
 
-import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -39,8 +39,8 @@ public class CloudflareR2StorageService {
     @Autowired(required = false)
     private SystemConfigService systemConfigService;
 
-    private S3Client s3Client;
-    private S3Presigner s3Presigner;
+    private record Clients(String account, AwsBasicCredentials credentials, S3Client client, S3Presigner signer) {}
+    private Clients active;
 
     private String getEffectiveAccountId() {
         String val = systemConfigService != null ? systemConfigService.getValue("cloudflare.r2_account_id") : "";
@@ -62,27 +62,29 @@ public class CloudflareR2StorageService {
         return val != null && !val.isBlank() ? val.trim() : (bucketName != null ? bucketName.trim() : "");
     }
 
-    public synchronized S3Client getS3Client() {
-        if (s3Client == null && isConfigured()) {
-            String accId = getEffectiveAccountId();
-            String accessKey = getEffectiveAccessKeyId();
-            String secretKey = getEffectiveSecretAccessKey();
-            String endpoint = "https://" + accId + ".r2.cloudflarestorage.com";
-            StaticCredentialsProvider credentialsProvider = StaticCredentialsProvider.create(
-                    AwsBasicCredentials.create(accessKey, secretKey)
-            );
-            this.s3Client = S3Client.builder()
-                    .endpointOverride(URI.create(endpoint))
-                    .credentialsProvider(credentialsProvider)
-                    .region(Region.of("auto"))
-                    .build();
+    private synchronized Clients clients() {
+        String account = getEffectiveAccountId();
+        if (!account.matches("[a-zA-Z0-9-]+")) throw new IllegalStateException("Invalid R2 account ID.");
+        var credentials = AwsBasicCredentials.create(getEffectiveAccessKeyId(), getEffectiveSecretAccessKey());
+        if (active == null || !active.account().equals(account) || !active.credentials().equals(credentials)) {
+            var endpoint = URI.create("https://" + account + ".r2.cloudflarestorage.com");
+            var provider = StaticCredentialsProvider.create(credentials);
+            var region = Region.of("auto");
+            var client = S3Client.builder().endpointOverride(endpoint).credentialsProvider(provider).region(region).build();
+            var signer = S3Presigner.builder().endpointOverride(endpoint).credentialsProvider(provider).region(region).build();
+            closeClients();
+            active = new Clients(account, credentials, client, signer);
         }
-        return s3Client;
+        return active;
     }
 
-    @PostConstruct
-    public void init() {
-        getS3Client();
+    @PreDestroy
+    synchronized void closeClients() {
+        if (active != null) {
+            active.client().close();
+            active.signer().close();
+            active = null;
+        }
     }
 
     public boolean isConfigured() {
@@ -93,16 +95,26 @@ public class CloudflareR2StorageService {
         return !accId.isBlank() && !accessKey.isBlank() && !secretKey.isBlank() && !bucket.isBlank();
     }
 
+    public void checkBucket(String account, String accessKey, String secret, String bucket) {
+        if (!account.matches("[A-Za-z0-9-]+") || bucket.isBlank()) throw new IllegalArgumentException("Invalid R2 bucket.");
+        var endpoint = URI.create("https://" + account + ".r2.cloudflarestorage.com");
+        var credentials = StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secret));
+        try (var probe = S3Client.builder().endpointOverride(endpoint).credentialsProvider(credentials)
+                .region(Region.of("auto")).overrideConfiguration(c -> c.apiCallTimeout(Duration.ofSeconds(12))).build()) {
+            probe.headBucket(request -> request.bucket(bucket));
+        }
+    }
+
     public void upload(String key, String contentType, byte[] bytes) {
         if (!isConfigured()) {
             throw new IllegalStateException("Cloudflare R2 is not properly configured.");
         }
         PutObjectRequest putRequest = PutObjectRequest.builder()
-                .bucket(bucketName)
+                .bucket(getEffectiveBucketName())
                 .key(key)
                 .contentType(contentType)
                 .build();
-        s3Client.putObject(putRequest, RequestBody.fromBytes(bytes));
+        clients().client().putObject(putRequest, RequestBody.fromBytes(bytes));
     }
 
     public byte[] download(String key) {
@@ -110,10 +122,10 @@ public class CloudflareR2StorageService {
             throw new IllegalStateException("Cloudflare R2 is not properly configured.");
         }
         GetObjectRequest getRequest = GetObjectRequest.builder()
-                .bucket(bucketName)
+                .bucket(getEffectiveBucketName())
                 .key(key)
                 .build();
-        return s3Client.getObjectAsBytes(getRequest).asByteArray();
+        return clients().client().getObjectAsBytes(getRequest).asByteArray();
     }
 
     public void delete(String key) {
@@ -121,10 +133,10 @@ public class CloudflareR2StorageService {
             throw new IllegalStateException("Cloudflare R2 is not properly configured.");
         }
         DeleteObjectRequest deleteRequest = DeleteObjectRequest.builder()
-                .bucket(bucketName)
+                .bucket(getEffectiveBucketName())
                 .key(key)
                 .build();
-        s3Client.deleteObject(deleteRequest);
+        clients().client().deleteObject(deleteRequest);
     }
 
     public StorageUsage getUsage() {
@@ -133,8 +145,8 @@ public class CloudflareR2StorageService {
         }
         long usedBytes = 0L;
         long objectCount = 0L;
-        ListObjectsV2Request request = ListObjectsV2Request.builder().bucket(bucketName).build();
-        for (var page : s3Client.listObjectsV2Paginator(request)) {
+        ListObjectsV2Request request = ListObjectsV2Request.builder().bucket(getEffectiveBucketName()).build();
+        for (var page : clients().client().listObjectsV2Paginator(request)) {
             for (var object : page.contents()) {
                 usedBytes += object.size() == null ? 0L : object.size();
                 objectCount++;
@@ -156,7 +168,7 @@ public class CloudflareR2StorageService {
         }
 
         GetObjectRequest getRequest = GetObjectRequest.builder()
-                .bucket(bucketName)
+                .bucket(getEffectiveBucketName())
                 .key(key)
                 .build();
 
@@ -165,7 +177,7 @@ public class CloudflareR2StorageService {
                 .getObjectRequest(getRequest)
                 .build();
 
-        PresignedGetObjectRequest presigned = s3Presigner.presignGetObject(presignRequest);
+        PresignedGetObjectRequest presigned = clients().signer().presignGetObject(presignRequest);
         return presigned.url().toString();
     }
 }

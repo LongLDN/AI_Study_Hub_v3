@@ -1,23 +1,19 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useLayoutEffect, useState } from "react";
 
 const ThemeContext = createContext();
 
 export function ThemeProvider({ children }) {
-  const [theme, setThemeState] = useState(() => {
-    const saved = localStorage.getItem("fstudy_theme");
-    return saved ? saved : "dark"; // Default to dark mode or saved theme
-  });
+  const [theme, setThemeState] = useState(() => document.documentElement.dataset.theme || "dark");
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    if (theme === "dark") {
-      root.classList.add("dark");
-      root.setAttribute("data-theme", "dark");
-    } else {
-      root.classList.remove("dark");
-      root.setAttribute("data-theme", "light");
+    root.classList.toggle("dark", theme === "dark");
+    root.dataset.theme = theme;
+    try {
+      localStorage.setItem("fstudy_theme", theme);
+    } catch {
+      // Keep the current tab usable even if storage is unavailable.
     }
-    localStorage.setItem("fstudy_theme", theme);
   }, [theme]);
 
   const toggleTheme = () => {

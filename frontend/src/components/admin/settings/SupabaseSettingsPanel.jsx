@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { adminService } from '../../../services/adminService';
-import { SupabaseIcon } from '../../common/BrandIcons';
+import { Database, Eye, EyeOff, Save, Zap } from 'lucide-react';
 
-export default function SupabaseSettingsPanel() {
+export default function SupabaseSettingsPanel({ onSaved, embedded = false }) {
   const [form, setForm] = useState({
-    'supabase.url': 'https://kwrwaklgyawktmjmdsrt.supabase.co',
+    'supabase.url': '',
     'supabase.anon_key': '',
     'supabase.service_key': '',
     'supabase.bucket': 'documents',
@@ -20,7 +20,7 @@ export default function SupabaseSettingsPanel() {
       setLoading(true);
       const data = await adminService.getCategorySettings('SUPABASE');
       setForm({
-        'supabase.url': data?.['supabase.url']?.value || 'https://kwrwaklgyawktmjmdsrt.supabase.co',
+        'supabase.url': data?.['supabase.url']?.value || '',
         'supabase.anon_key': data?.['supabase.anon_key']?.value || '',
         'supabase.service_key': data?.['supabase.service_key']?.value || '',
         'supabase.bucket': data?.['supabase.bucket']?.value || 'documents',
@@ -60,6 +60,7 @@ export default function SupabaseSettingsPanel() {
       await adminService.updateCategorySettings('SUPABASE', form);
       setMsg({ type: 'success', text: '✅ Supabase configuration saved successfully.' });
       await loadSettings();
+      onSaved?.();
     } catch (err) {
       setMsg({ type: 'error', text: err.message || 'Failed to save Supabase settings.' });
     } finally {
@@ -69,29 +70,32 @@ export default function SupabaseSettingsPanel() {
 
   return (
     <div className="as-section">
-      <div className="as-section-header">
-        <div className="as-section-icon" style={{ background: '#ecfdf5', borderRadius: 10, padding: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <SupabaseIcon size={26} />
+      {!embedded && (
+        <div className="as-section-header">
+          <div className="as-section-icon"><Database size={21} aria-hidden="true" /></div>
+          <div>
+            <h2 className="as-section-title">Supabase Storage & Database API</h2>
+            <p className="as-section-desc">Manage Supabase cloud connection, Service Role Keys, and Storage Bucket for user-uploaded learning materials.</p>
+          </div>
         </div>
-        <div>
-          <h2 className="as-section-title">Supabase Storage & Database API</h2>
-          <p className="as-section-desc">Manage Supabase cloud connection, Service Role Keys, and Storage Bucket for user-uploaded learning materials.</p>
-        </div>
-      </div>
+      )}
 
       <div className="as-section-body">
         {msg.text && (
-          <div style={{
-            padding: '10px 14px', borderRadius: 8, marginBottom: 16, fontSize: 13,
-            background: msg.type === 'success' ? '#ecfdf5' : '#fef2f2',
-            color: msg.type === 'success' ? '#047857' : '#b91c1c',
-            border: `1px solid ${msg.type === 'success' ? '#a7f3d0' : '#fecaca'}`,
-          }}>
+          <div className={msg.type === "error" ? "error-message" : undefined}
+            role="status"
+            style={{
+              padding: '10px 14px', borderRadius: 10, fontSize: 13,
+              background: msg.type === 'success' ? 'var(--dark-success-bg, #ecfdf5)' : 'var(--dark-danger-bg, #fef2f2)',
+              color: msg.type === 'success' ? 'var(--dark-success, #047857)' : 'var(--dark-danger, #b91c1c)',
+              border: `1px solid ${msg.type === 'success' ? 'var(--dark-success, #059669)' : 'var(--dark-danger, #dc2626)'}`,
+            }}
+          >
             {msg.text}
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 16 }}>
           <div className="as-form-group">
             <label className="as-form-label">Supabase Project URL *</label>
             <input
@@ -115,7 +119,7 @@ export default function SupabaseSettingsPanel() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 16 }}>
           <div className="as-form-group">
             <label className="as-form-label">Anon / Public API Key</label>
             <input
@@ -136,32 +140,33 @@ export default function SupabaseSettingsPanel() {
                 className="as-form-input"
                 value={form['supabase.service_key']}
                 onChange={e => setForm(f => ({ ...f, 'supabase.service_key': e.target.value }))}
-                style={{ paddingRight: 60 }}
+                style={{ paddingRight: 92 }}
               />
               <button
                 type="button"
+                className="as-email-toggle-pass"
+                aria-label={showServiceKey ? 'Hide service key' : 'Show service key'}
+                title={showServiceKey ? 'Hide service key' : 'Show service key'}
                 onClick={() => setShowServiceKey(!showServiceKey)}
-                style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 12, color: '#6b7280', cursor: 'pointer' }}
               >
-                {showServiceKey ? 'Hide' : 'Show'}
+                {showServiceKey ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                <span>{showServiceKey ? 'Hide' : 'Show'}</span>
               </button>
             </div>
-            <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>Required for server-side upload, signed download URLs, and bucket management.</div>
+            <div style={{ fontSize: 11, color: 'var(--dark-muted, #9ca3af)', marginTop: 4 }}>Required for server-side upload, signed download URLs, and bucket management.</div>
           </div>
         </div>
       </div>
 
-      <div className="as-section-footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div className="as-section-footer storage-panel-footer">
         <button
           type="button"
+          className="storage-test-btn"
           onClick={handleTest}
           disabled={testing}
-          style={{
-            padding: '9px 16px', borderRadius: 8, background: '#f3f4f6', border: '1px solid #d1d5db',
-            color: '#374151', fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-          }}
         >
-          {testing ? 'Testing...' : '⚡ Test Bucket Connection'}
+          <Zap size={14} aria-hidden="true" />
+          <span>{testing ? 'Testing...' : 'Test Bucket Connection'}</span>
         </button>
 
         <button
@@ -170,7 +175,8 @@ export default function SupabaseSettingsPanel() {
           onClick={handleSave}
           disabled={saving}
         >
-          {saving ? 'Saving...' : 'Save Supabase Configuration'}
+          <Save size={15} aria-hidden="true" />
+          <span>{saving ? 'Saving...' : 'Save Supabase Configuration'}</span>
         </button>
       </div>
     </div>

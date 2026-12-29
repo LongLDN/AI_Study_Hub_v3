@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { adminService } from '../../../services/adminService';
-import { EmailSmtpIcon } from '../../common/BrandIcons';
+import { Eye, EyeOff, Mail, Save, Send } from 'lucide-react';
 
 export default function EmailSettingsPanel() {
   const [form, setForm] = useState({
@@ -86,9 +86,7 @@ export default function EmailSettingsPanel() {
   return (
     <div className="as-section">
       <div className="as-section-header">
-        <div className="as-section-icon" style={{ background: '#fef2f2', borderRadius: 10, padding: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <EmailSmtpIcon size={26} />
-        </div>
+        <div className="as-section-icon"><Mail size={21} aria-hidden="true" /></div>
         <div>
           <h2 className="as-section-title">Email (SMTP) & Notification Service</h2>
           <p className="as-section-desc">Configure the outbound SMTP mail server used for sending verification codes, password reset links, and system notices.</p>
@@ -97,52 +95,52 @@ export default function EmailSettingsPanel() {
 
       <div className="as-section-body">
         {msg.text && (
-          <div style={{
-            padding: '10px 14px', borderRadius: 8, marginBottom: 16, fontSize: 13,
-            background: msg.type === 'success' ? '#ecfdf5' : '#fef2f2',
-            color: msg.type === 'success' ? '#047857' : '#b91c1c',
-            border: `1px solid ${msg.type === 'success' ? '#a7f3d0' : '#fecaca'}`,
-          }}>
+          <div className={msg.type === "error" ? "error-message" : undefined}
+            role="status"
+            style={{
+              padding: '10px 14px', borderRadius: 10, marginBottom: 16, fontSize: 13,
+              background: msg.type === 'success' ? 'var(--dark-success-bg, #ecfdf5)' : 'var(--dark-danger-bg, #fef2f2)',
+              color: msg.type === 'success' ? 'var(--dark-success, #047857)' : 'var(--dark-danger, #b91c1c)',
+              border: `1px solid ${msg.type === 'success' ? 'var(--dark-success, #059669)' : 'var(--dark-danger, #dc2626)'}`,
+            }}
+          >
             {msg.text}
           </div>
         )}
 
         {/* Server & Port */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 16 }}>
           <div className="as-form-group">
-            <label className="as-form-label">SMTP Host *</label>
+            <label className="as-form-label" htmlFor="smtp-host" style={{ minHeight: 32, display: 'flex', alignItems: 'center' }}>SMTP Host *</label>
             <input
+              id="smtp-host"
               type="text"
               placeholder="e.g. smtp.gmail.com, smtp.sendgrid.net"
               className="as-form-input"
               value={form['email.smtp_host']}
               onChange={e => setForm(f => ({ ...f, 'email.smtp_host': e.target.value }))}
             />
-            <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>Default for Gmail: <code>smtp.gmail.com</code></div>
+            <div style={{ fontSize: 11, color: 'var(--dark-muted, #9ca3af)', marginTop: 4 }}>Default for Gmail: <code>smtp.gmail.com</code></div>
           </div>
 
           <div className="as-form-group">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <label className="as-form-label" style={{ margin: 0 }}>SMTP Port *</label>
-              <div style={{ display: 'flex', gap: 4 }}>
+            <div className="as-email-port-head">
+              <label className="as-form-label" htmlFor="smtp-port" style={{ margin: 0 }}>SMTP Port *</label>
+              <div className="as-email-port-presets" role="group" aria-label="SMTP port presets">
                 <button
                   type="button"
+                  aria-pressed={form['email.smtp_port'] === '587'}
+                  className={`as-email-preset-btn${form['email.smtp_port'] === '587' ? ' is-active' : ''}`}
                   onClick={() => setForm(f => ({ ...f, 'email.smtp_port': '587', 'email.smtp_starttls': 'true' }))}
-                  style={{
-                    padding: '2px 6px', borderRadius: 4, border: '1px solid #c7d2fe', background: form['email.smtp_port'] === '587' ? '#e0e7ff' : '#f8fafc',
-                    color: '#4338ca', fontSize: 11, fontWeight: 600, cursor: 'pointer',
-                  }}
                   title="Google Gmail & SendGrid recommended STARTTLS port"
                 >
                   587 (TLS)
                 </button>
                 <button
                   type="button"
+                  aria-pressed={form['email.smtp_port'] === '465'}
+                  className={`as-email-preset-btn${form['email.smtp_port'] === '465' ? ' is-active' : ''}`}
                   onClick={() => setForm(f => ({ ...f, 'email.smtp_port': '465', 'email.smtp_starttls': 'false' }))}
-                  style={{
-                    padding: '2px 6px', borderRadius: 4, border: '1px solid #c7d2fe', background: form['email.smtp_port'] === '465' ? '#e0e7ff' : '#f8fafc',
-                    color: '#4338ca', fontSize: 11, fontWeight: 600, cursor: 'pointer',
-                  }}
                   title="Direct SSL encryption port"
                 >
                   465 (SSL)
@@ -150,23 +148,25 @@ export default function EmailSettingsPanel() {
               </div>
             </div>
             <input
+              id="smtp-port"
               type="number"
               placeholder="587"
               className="as-form-input"
               value={form['email.smtp_port']}
               onChange={e => setForm(f => ({ ...f, 'email.smtp_port': e.target.value }))}
             />
-            <div style={{ fontSize: 11, color: '#6b7280', marginTop: 4 }}>
+            <div style={{ fontSize: 11, color: 'var(--dark-muted, #6b7280)', marginTop: 4 }}>
               💡 <em>Cổng SMTP do nhà cung cấp (Gmail/SendGrid) quy định: <strong>587</strong> (STARTTLS) hoặc <strong>465</strong> (SSL).</em>
             </div>
           </div>
         </div>
 
         {/* Username & Password */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 16 }}>
           <div className="as-form-group">
-            <label className="as-form-label">SMTP Username / Email *</label>
+            <label className="as-form-label" htmlFor="smtp-username">SMTP Username / Email *</label>
             <input
+              id="smtp-username"
               type="text"
               placeholder="e.g. your-email@gmail.com"
               className="as-form-input"
@@ -176,32 +176,37 @@ export default function EmailSettingsPanel() {
           </div>
 
           <div className="as-form-group">
-            <label className="as-form-label">SMTP App Password *</label>
+            <label className="as-form-label" htmlFor="smtp-password">SMTP App Password *</label>
             <div style={{ position: 'relative' }}>
               <input
+                id="smtp-password"
                 type={showPass ? 'text' : 'password'}
                 placeholder="Enter App Password (16 characters for Gmail)..."
                 className="as-form-input"
                 value={form['email.smtp_password']}
                 onChange={e => setForm(f => ({ ...f, 'email.smtp_password': e.target.value }))}
-                style={{ paddingRight: 60 }}
+                style={{ paddingRight: 92 }}
               />
               <button
                 type="button"
+                className="as-email-toggle-pass"
+                aria-label={showPass ? 'Hide password' : 'Show password'}
+                title={showPass ? 'Hide password' : 'Show password'}
                 onClick={() => setShowPass(!showPass)}
-                style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 12, color: '#6b7280', cursor: 'pointer' }}
               >
-                {showPass ? 'Hide' : 'Show'}
+                {showPass ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                <span>{showPass ? 'Hide' : 'Show'}</span>
               </button>
             </div>
           </div>
         </div>
 
         {/* Sender Info */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 16 }}>
           <div className="as-form-group">
-            <label className="as-form-label">Sender Display Name</label>
+            <label className="as-form-label" htmlFor="smtp-from-name">Sender Display Name</label>
             <input
+              id="smtp-from-name"
               type="text"
               placeholder="e.g. AI Study Hub"
               className="as-form-input"
@@ -211,8 +216,9 @@ export default function EmailSettingsPanel() {
           </div>
 
           <div className="as-form-group">
-            <label className="as-form-label">From Email Address</label>
+            <label className="as-form-label" htmlFor="smtp-from-email">From Email Address</label>
             <input
+              id="smtp-from-email"
               type="email"
               placeholder="e.g. support@aistudyhub.com"
               className="as-form-input"
@@ -223,45 +229,44 @@ export default function EmailSettingsPanel() {
         </div>
 
         {/* Live Test Email Card */}
-        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 16 }}>
-          <div style={{ fontWeight: 600, fontSize: 13, color: '#1e293b', marginBottom: 6 }}>
+        <div style={{ background: 'var(--dark-inset, #f8fafc)', border: '1px solid var(--dark-border, #e2e8f0)', borderRadius: 12, padding: 16, marginBottom: 4 }}>
+          <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--dark-title, #1e293b)', marginBottom: 6 }}>
             ✉️ Live SMTP Test
           </div>
-          <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>
+          <p style={{ margin: '0 0 12px', fontSize: 12, color: 'var(--dark-muted, #64748b)' }}>
             Send a real test email to verify your SMTP host, authentication, and port settings:
           </p>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div className="as-email-test-row">
             <input
               type="email"
               placeholder="Enter your email to receive test message..."
               value={testEmail}
               onChange={e => setTestEmail(e.target.value)}
               className="as-form-input"
-              style={{ background: '#fff' }}
+              style={{ background: 'var(--color-surface)', flex: '1 1 220px' }}
             />
             <button
               type="button"
+              className="as-email-test-btn"
               onClick={handleSendTestEmail}
               disabled={testing}
-              style={{
-                padding: '9px 18px', borderRadius: 8, background: '#059669', color: '#fff',
-                border: 'none', fontWeight: 600, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap',
-              }}
             >
-              {testing ? 'Sending...' : 'Send Test Email'}
+              <Send size={15} aria-hidden="true" />
+              <span>{testing ? 'Sending...' : 'Send Test Email'}</span>
             </button>
           </div>
         </div>
       </div>
 
-      <div className="as-section-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+      <div className="as-section-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, paddingTop: 16, borderTop: '1px solid var(--admin-line)' }}>
         <button
           type="button"
           className="as-save-btn"
           onClick={handleSave}
           disabled={saving}
         >
-          {saving ? 'Saving...' : 'Save Email Configuration'}
+          <Save size={15} aria-hidden="true" />
+          <span>{saving ? 'Saving...' : 'Save Email Configuration'}</span>
         </button>
       </div>
     </div>

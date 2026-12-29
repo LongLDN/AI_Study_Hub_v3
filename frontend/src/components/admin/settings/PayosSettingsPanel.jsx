@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { adminService } from '../../../services/adminService';
-import { PayOSIcon } from '../../common/BrandIcons';
+import { CreditCard } from 'lucide-react';
 
 export default function PayosSettingsPanel() {
   const [form, setForm] = useState({
@@ -87,9 +87,7 @@ export default function PayosSettingsPanel() {
   return (
     <div className="as-section">
       <div className="as-section-header">
-        <div className="as-section-icon" style={{ background: '#eff6ff', borderRadius: 10, padding: 6, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <PayOSIcon size={26} />
-        </div>
+        <div className="as-section-icon"><CreditCard size={21} aria-hidden="true" /></div>
         <div>
           <h2 className="as-section-title">PayOS Payment Gateway Configuration</h2>
           <p className="as-section-desc">Manage API credentials, webhook endpoints, and transaction security keys for PayOS VietQR payment processing.</p>
@@ -98,17 +96,17 @@ export default function PayosSettingsPanel() {
 
       <div className="as-section-body">
         {msg.text && (
-          <div style={{
+          <div className={msg.type === "error" ? "error-message" : undefined} style={{
             padding: '10px 14px', borderRadius: 8, marginBottom: 16, fontSize: 13,
-            background: msg.type === 'success' ? '#ecfdf5' : '#fef2f2',
-            color: msg.type === 'success' ? '#047857' : '#b91c1c',
+            background: msg.type === 'success' ? 'var(--dark-success-bg, #ecfdf5)' : 'var(--dark-danger-bg, #fef2f2)',
+            color: msg.type === 'success' ? 'var(--dark-success, #047857)' : 'var(--dark-danger, #b91c1c)',
             border: `1px solid ${msg.type === 'success' ? '#a7f3d0' : '#fecaca'}`,
           }}>
             {msg.text}
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 16 }}>
           {/* Client ID */}
           <div className="as-form-group">
             <label className="as-form-label">Client ID *</label>
@@ -119,7 +117,7 @@ export default function PayosSettingsPanel() {
               value={form['payos.client_id']}
               onChange={e => setForm(f => ({ ...f, 'payos.client_id': e.target.value }))}
             />
-            <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>Obtained from PayOS Merchant Dashboard &gt; Kênh thanh toán.</div>
+            <div style={{ fontSize: 11, color: 'var(--dark-muted, #9ca3af)', marginTop: 4 }}>Obtained from PayOS Merchant Dashboard &gt; Kênh thanh toán.</div>
           </div>
 
           {/* Environment */}
@@ -136,7 +134,7 @@ export default function PayosSettingsPanel() {
           </div>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16, marginBottom: 20 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', gap: 16 }}>
           {/* API Key */}
           <div className="as-form-group">
             <label className="as-form-label">API Key *</label>
@@ -152,7 +150,7 @@ export default function PayosSettingsPanel() {
               <button
                 type="button"
                 onClick={() => setShowApiKey(!showApiKey)}
-                style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 12, color: '#6b7280', cursor: 'pointer' }}
+                style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 12, color: 'var(--dark-muted, #6b7280)', cursor: 'pointer' }}
               >
                 {showApiKey ? 'Hide' : 'Show'}
               </button>
@@ -174,21 +172,21 @@ export default function PayosSettingsPanel() {
               <button
                 type="button"
                 onClick={() => setShowChecksum(!showChecksum)}
-                style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 12, color: '#6b7280', cursor: 'pointer' }}
+                style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', fontSize: 12, color: 'var(--dark-muted, #6b7280)', cursor: 'pointer' }}
               >
                 {showChecksum ? 'Hide' : 'Show'}
               </button>
             </div>
-            <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 4 }}>Used to sign payment links and verify webhook callbacks securely via HMAC-SHA256.</div>
+            <div style={{ fontSize: 11, color: 'var(--dark-muted, #9ca3af)', marginTop: 4 }}>Used to sign payment links and verify webhook callbacks securely via HMAC-SHA256.</div>
           </div>
         </div>
 
         {/* Webhook URL Card */}
-        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, marginBottom: 20 }}>
-          <div style={{ fontWeight: 600, fontSize: 13, color: '#1e293b', marginBottom: 6 }}>
+        <div style={{ background: 'var(--dark-inset, #f8fafc)', border: '1px solid var(--dark-border, #e2e8f0)', borderRadius: 10, padding: 16, marginBottom: 20 }}>
+          <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--dark-title, #1e293b)', marginBottom: 6 }}>
             🔗 PayOS Webhook URL (For IPN / Auto-Activation)
           </div>
-          <p style={{ margin: '0 0 10px', fontSize: 12, color: '#64748b' }}>
+          <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--dark-muted, #64748b)' }}>
             Paste this URL into your PayOS Merchant Dashboard (Kênh thanh toán &gt; Webhook URL) to receive instant payment notifications:
           </p>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -197,7 +195,7 @@ export default function PayosSettingsPanel() {
               readOnly
               value={webhookUrl}
               className="as-form-input"
-              style={{ background: '#fff', fontFamily: 'monospace', fontSize: 12.5 }}
+              style={{ background: 'var(--color-surface)', fontFamily: 'monospace', fontSize: 12.5 }}
             />
             <button
               type="button"
@@ -219,8 +217,8 @@ export default function PayosSettingsPanel() {
           onClick={handleTest}
           disabled={testing}
           style={{
-            padding: '9px 16px', borderRadius: 8, background: '#f3f4f6', border: '1px solid #d1d5db',
-            color: '#374151', fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
+            padding: '9px 16px', borderRadius: 8, background: 'var(--dark-inset, #f3f4f6)', border: '1px solid var(--dark-control, #d1d5db)',
+            color: 'var(--dark-copy, #374151)', fontWeight: 600, fontSize: 13, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
           }}
         >
           {testing ? 'Testing...' : '⚡ Test Connection'}
