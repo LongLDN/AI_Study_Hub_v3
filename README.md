@@ -1,497 +1,142 @@
 # AI Study Hub
 
-AI Study Hub là hệ thống quản lý tài liệu học tập cho sinh viên. Project gồm 3 phần chính:
+Sinh viên tổ chức tài liệu theo môn học, đọc bản tóm tắt, hỏi AI và luyện tập bằng đề tạo từ học liệu. Quản trị viên duyệt nội dung công khai, quản lý tài khoản, gói dịch vụ, thanh toán và cấu hình AI.
 
-- `backend-java`: Spring Boot API, xác thực, quản lý tài liệu, Supabase Storage, admin dashboard.
-- `backend-python`: FastAPI AI service dùng cho AI Summary và AI Chat/RAG.
-- `frontend`: React + Vite UI cho student/admin/auth/public share.
+**[Cài đặt lần đầu](#setup)** · **[Chạy lại dự án](#run)** · **[Kiểm thử](#tests)**
 
-> Lưu ý khi nộp/chia sẻ project: không cần gửi thư viện đã tải như `node_modules`, `.venv`, `target`, `dist`. Người nhận chỉ cần tải lại dependencies bằng các lệnh trong README này.
+## Tài liệu nghiệp vụ
 
-## 1. Yêu Cầu Môi Trường
+| Vai trò | Nội dung và luồng xử lý |
+| --- | --- |
+| [Sinh viên](docs/NGHIEP_VU_STUDENT.md) | Đăng ký, tải và chia sẻ tài liệu, tóm tắt, hỏi AI, làm bài luyện tập và nâng cấp qua payOS. |
+| [Quản trị viên](docs/NGHIEP_VU_ADMIN.md) | [Tài khoản](docs/NGHIEP_VU_ADMIN.md#users), [thư viện](docs/NGHIEP_VU_ADMIN.md#library), [duyệt tài liệu](docs/NGHIEP_VU_ADMIN.md#documents), [sửa đề](docs/NGHIEP_VU_ADMIN.md#quiz), [gói dịch vụ](docs/NGHIEP_VU_ADMIN.md#plans), [cấu hình AI](docs/NGHIEP_VU_ADMIN.md#ai) và [cài đặt hệ thống](docs/NGHIEP_VU_ADMIN.md#settings). |
 
-| Thành phần | Phiên bản khuyến nghị |
-|---|---|
-| Java JDK | 25, cần hỗ trợ `--enable-preview` |
-| Maven | 3.9+ |
-| Node.js | 18+ hoặc 20+ |
-| npm | Đi kèm Node.js |
-| Python | 3.11, 3.12 hoặc 3.13 |
-| SQL Server | 2019+ |
-| SQL Server Management Studio | Khuyến nghị để import database |
+Hai tài liệu dùng sơ đồ Mermaid để mô tả đường đi của yêu cầu từ giao diện đến API và các bảng dữ liệu. Mở bằng trình xem Markdown hỗ trợ Mermaid để hiển thị sơ đồ.
 
-Không dùng Python 3.14 cho backend-python vì một số package có thể chưa có wheel ổn định.
+## Kiến trúc và mã nguồn
 
-## 2. Cấu Trúc Thư Mục
+![Kiến trúc AI Study Hub](docs/kien-truc.svg)
 
-```text
-AI_Study_Hub/
-├── backend-java/                         # Spring Boot API, port 8080
-├── backend-python/                       # FastAPI AI service, port 8000
-├── frontend/                             # React + Vite, port 5173
-├── AI_Study_Hub_full.sql                 # SQL Server schema (gộp v1 + v2 + v3)
-├── AI_Study_Hub_seed.sql                 # dữ liệu chương trình học 7 ngành
-├── package.json                          # script root nếu cần
-└── README.md
-```
+| Thành phần | Vai trò | Điểm bắt đầu đọc mã |
+| --- | --- | --- |
+| React + Vite · 5173 | Điều hướng theo vai trò, hiển thị dữ liệu và gọi API | [AppRouter.jsx](frontend/src/routes/AppRouter.jsx) · [Dịch vụ frontend](frontend/src/services) |
+| Spring Boot · 8080 | Xác thực, kiểm tra quyền, xử lý nghiệp vụ và điều phối AI | [Controller](backend-java/src/main/java/com/aistudyhub/controller) · [Service](backend-java/src/main/java/com/aistudyhub/service) |
+| FastAPI · 8000 | Nhận tác vụ AI từ Java và gọi mô hình đã cấu hình | [main.py](backend-python/main.py) · [API nội bộ](backend-python/src/api/routed_routes.py) |
+| PostgreSQL · 5432 | Lưu tài khoản, thông tin tài liệu, lịch sử chat, đề thi và giao dịch | [Schema](database/schema.sql) · [Dữ liệu mẫu](database/seed.sql) |
 
-## 3. Không Gửi Thư Viện Khi Nộp Project
+**Ví dụ khi tải tài liệu** — Java kiểm tra hạn mức, lưu tệp vào Supabase hoặc Cloudflare R2 rồi ghi thông tin tài liệu vào PostgreSQL. Với tài liệu được hỗ trợ, tác vụ tóm tắt chạy nền sau khi giao dịch hoàn tất. Vì vậy, sinh viên có thể mở tệp trong lúc chờ kết quả AI. [Xem sơ đồ tải tệp và tóm tắt](docs/tai-lieu.svg).
 
-Các thư mục/file có thể tải lại, không nên gửi kèm:
+<a id="setup"></a>
+## Chạy lần đầu trên Windows
 
-```text
-node_modules/
-frontend/node_modules/
-backend-python/.venv/
-backend-java/target/
-frontend/dist/
-*.log
-.env
-```
+Các lệnh PowerShell dưới đây bắt đầu ở thư mục chứa `start.bat`. Chuẩn bị JDK 25, Maven 3.9+, Node.js 22 kèm npm, Python 3.12 và PostgreSQL **18 trở lên**. Đây là bộ phiên bản đề xuất cho máy phát triển. Script tạo cơ sở dữ liệu kiểm tra phiên bản PostgreSQL trước khi chạy.
 
-Cách tải lại tài nguyên/thư viện sau khi nhận project:
+### 1. Khởi tạo dữ liệu
+
+Dùng tài khoản PostgreSQL có quyền tạo database. Nếu đã có `ai_study_hub`, bỏ qua lệnh tạo và kiểm tra schema hiện có trước khi chạy ứng dụng.
 
 ```powershell
-# Frontend dependencies
-cd frontend
-npm install
-
-# Python dependencies
-cd ..\backend-python
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-
-# Java dependencies
-cd ..\backend-java
-mvn dependency:resolve
+psql -U postgres -d postgres -f database/schema.sql
+# Tùy chọn, chỉ dùng trên máy thử nghiệm
+psql -U postgres -d ai_study_hub -f database/seed.sql
 ```
 
-Maven sẽ tự tải thư viện Java theo `backend-java/pom.xml`, npm tải theo `frontend/package.json`, pip tải theo `backend-python/requirements.txt`.
+Với pgAdmin, tạo database trống tên `ai_study_hub`, mở Query Tool tại đó và chạy đoạn từ `BEGIN;` đến hết `COMMIT;` của schema. Chạy riêng [seed.sql](database/seed.sql) nếu cần tài khoản mẫu `admin@aistudyhub.com` và `user@aistudyhub.com`.
 
-## 4. Cài Database SQL Server
-
-1. Mở SQL Server Management Studio.
-2. Tạo database tên `AI_StudyHub`.
-3. Chạy hai file SQL, đúng thứ tự:
-
-```bash
-sqlcmd -S localhost -E -I -f 65001 -i AI_Study_Hub_full.sql
-sqlcmd -S localhost -E -I -f 65001 -i AI_Study_Hub_seed.sql
-```
-
-`-I` bật QUOTED_IDENTIFIER (bắt buộc, do có index có điều kiện) và `-f 65001` đọc
-file dạng UTF-8 để giữ dấu tiếng Việt. Chạy bằng SSMS thì mở lần lượt hai file và
-Execute — SSMS đã bật sẵn hai tuỳ chọn này.
-
-Cả hai file đều idempotent: chạy lại nhiều lần không tạo trùng, không mất dữ liệu.
-
-4. Kiểm tra SQL Server đang bật TCP/IP port `1433`.
-
-Nếu không kết nối được SQL Server:
-
-- Mở `SQL Server Configuration Manager`.
-- Vào `SQL Server Network Configuration`.
-- Bật `TCP/IP` cho SQL Server instance đang dùng.
-- Restart SQL Server service.
-
-## 5. Chạy Backend Java
-
-### 5.1. Cấu Hình `.env`
-
-Tạo file:
-
-```text
-backend-java/.env
-```
-
-Có thể copy từ:
-
-```text
-backend-java/.env.example
-```
-
-Mẫu cấu hình:
-
-```env
-DB_HOST=localhost
-DB_NAME=AI_StudyHub
-DB_USERNAME=sa
-DB_PASSWORD=your_sql_password
-DB_URL=jdbc:sqlserver://localhost:1433;databaseName=AI_StudyHub;encrypt=false;trustServerCertificate=true
-
-JWT_SECRET=change-this-secret-to-at-least-32-characters
-JWT_EXPIRATION_MS=86400000
-JWT_REFRESH_MS=604800000
-
-MAIL_USERNAME=your-email@gmail.com
-MAIL_PASSWORD=your-gmail-app-password
-
-PYTHON_AI_BASE_URL=http://127.0.0.1:8000
-
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_KEY=your-supabase-service-role-key
-SUPABASE_BUCKET=documents
-
-FRONTEND_URL=http://localhost:5173
-APP_FRONTEND_URL=http://localhost:5173
-EMAIL_VERIFY_URL=http://localhost:5173/verify-email
-PASSWORD_RESET_URL=http://localhost:5173/reset-password
-```
-
-Không commit hoặc gửi file `.env` thật vì có mật khẩu database, Supabase key và mail password.
-
-### 5.2. Tải Dependencies Java
+### 2. Cấu hình dịch vụ
 
 ```powershell
-cd backend-java
-mvn dependency:resolve
+foreach ($dir in 'backend-java','backend-python') {
+    if (!(Test-Path "$dir/.env")) { Copy-Item "$dir/.env.example" "$dir/.env" }
+}
 ```
 
-### 5.3. Chạy Backend Java
+Điền giá trị thật theo [mẫu Java](backend-java/.env.example) và [mẫu Python](backend-python/.env.example). Giữ các tệp `.env` trên máy chạy dịch vụ.
+
+| Phạm vi | Việc cần làm |
+| --- | --- |
+| PostgreSQL | Trong `backend-java/.env`, đặt `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`. Nếu đã đặt `DB_URL`, Java ưu tiên URL này thay cho host, cổng và tên database. |
+| Java | Tạo hai khóa riêng cho `JWT_SECRET` và `AI_CONFIG_MASTER_KEY`, mỗi khóa ít nhất 32 ký tự. Giữ ổn định khóa mã hóa cấu hình AI. |
+| Java và Python | Đặt cùng một giá trị bí mật cho `PYTHON_INTERNAL_API_KEY` ở cả hai tệp. Java gọi `PYTHON_AI_BASE_URL=http://127.0.0.1:8000`. |
+| Tải tài liệu | Chọn `STORAGE_PROVIDER` và cấu hình bucket cùng thông tin truy cập Supabase hoặc Cloudflare R2. Kiểm tra lại tại `/admin/storage`. Cài LibreOffice và chỉnh `DOCUMENT_CONVERSION_OFFICE_HOME` nếu chuyển tệp Office sang PDF. |
+| Đăng ký và khôi phục mật khẩu | Điền nhóm `MAIL_*` và kiểm tra `EMAIL_VERIFY_URL`, `PASSWORD_RESET_URL` trỏ đến đúng frontend. |
+| Tích hợp tùy chọn | Đặt `GOOGLE_CLIENT_ID` cho đăng nhập Google và nhóm `PAYOS_*` cho thanh toán. |
+
+[Vite](frontend/vite.config.js) chuyển tiếp `/api` sang Java tại cổng 8080. Khi dùng API khác, đặt `VITE_API_BASE_URL` trong `frontend/.env` gồm cả hậu tố `/api`, kiểm tra CORS phía Java rồi khởi động lại Vite. Mọi biến `VITE_*` đều có thể xuất hiện trong mã trình duyệt.
+
+<a id="run"></a>
+### 3. Khởi động và chạy lại
+
+Sau khi cấu hình xong, bật PostgreSQL và chạy lệnh sau tại thư mục gốc. Những lần sau có thể bắt đầu ngay từ bước này.
 
 ```powershell
-mvn spring-boot:run
+.\start.bat
 ```
 
-Backend Java chạy tại:
+[Script](start.bat) mở ba cửa sổ dịch vụ, tạo môi trường Python khi thiếu và cài thư viện cần thiết. Để chạy riêng một thành phần, dùng `.\start.bat java`, `.\start.bat python` hoặc `.\start.bat frontend`. Dừng dịch vụ bằng `Ctrl+C` trong cửa sổ tương ứng.
 
-```text
-http://localhost:8080
-```
+<details>
+<summary>Chạy thủ công trong ba terminal riêng</summary>
 
-Một số API kiểm tra nhanh:
+Mở từng terminal ở thư mục gốc và chạy một khối lệnh bên dưới.
 
-```text
-http://localhost:8080/api/admin/dashboard
-http://localhost:8080/api/auth/login
-```
-
-Nếu port `8080` bị chiếm, dừng process đang dùng port đó hoặc đổi `SERVER_PORT` trong `.env`.
-
-## 6. Chạy Backend Python AI Service
-
-### 6.1. Tạo Virtual Environment
-
-```powershell
-cd backend-python
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-Nếu dùng macOS/Linux:
-
-```bash
-cd backend-python
-python3.12 -m venv .venv
-source .venv/bin/activate
-```
-
-### 6.2. Tải Dependencies Python
-
-```powershell
-pip install -r requirements.txt
-```
-
-### 6.3. Cấu Hình `.env`
-
-Tạo file:
-
-```text
-backend-python/.env
-```
-
-Mẫu cấu hình:
-
-```env
-LLM_PROVIDER=auto
-
-OPENAI_API_KEY=your-openai-key
-OPENAI_MODEL=gpt-4o-mini
-
-GEMINI_API_KEY=your-gemini-key
-GEMINI_MODEL=gemini-3.6-flash
-```
-
-Gợi ý:
-
-- `LLM_PROVIDER=auto`: ưu tiên OpenAI nếu có key, nếu không thì dùng Gemini.
-- `LLM_PROVIDER=openai`: chỉ gọi OpenAI.
-- `LLM_PROVIDER=gemini`: chỉ gọi Gemini.
-- Nếu không có key hoặc key lỗi, AI service có thể fallback sang mock/local response tùy logic hiện tại.
-
-### 6.4. Chạy Python Service
-
-```powershell
-python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Phải chạy bằng `uvicorn`. Chạy `python main.py` sẽ thoát ngay lập tức mà không báo lỗi, vì `main.py` chỉ khai báo object `app` chứ không có block `if __name__ == "__main__"` để tự khởi động server.
-
-Python AI service chạy tại:
-
-```text
-http://127.0.0.1:8000
-```
-
-Kiểm tra:
-
-```text
-http://127.0.0.1:8000/health
-http://127.0.0.1:8000/docs
-```
-
-Nếu báo port `8000` bị chiếm:
-
-```powershell
-netstat -ano | findstr :8000
-Stop-Process -Id <PID> -Force
-```
-
-## 7. Chạy Frontend React
-
-### 7.1. Cấu Hình `.env`
-
-Tạo file:
-
-```text
-frontend/.env
-```
-
-Mẫu cấu hình:
-
-```env
-VITE_API_URL=http://localhost:8080/api
-VITE_AI_STUDY_USER_ID=1
-```
-
-Nếu frontend cần gọi thẳng Python AI service thì có thể thêm:
-
-```env
-VITE_AI_URL=http://127.0.0.1:8000
-```
-
-### 7.2. Tải Dependencies Frontend
-
-```powershell
-cd frontend
-npm install
-```
-
-### 7.3. Chạy Frontend
-
-```powershell
-npm run dev
-```
-
-Frontend chạy tại:
-
-```text
-http://localhost:5173
-```
-
-Build kiểm tra production:
-
-```powershell
-npm run build
-```
-
-## 8. Thứ Tự Chạy Project
-
-Mở 3 terminal riêng và chạy theo thứ tự:
-
-### Terminal 1: Backend Java
+**Java**
 
 ```powershell
 cd backend-java
 mvn spring-boot:run
 ```
 
-### Terminal 2: Backend Python
+**Python**
 
 ```powershell
 cd backend-python
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
-```
-
-### Terminal 3: Frontend
-
-```powershell
-cd frontend
-npm run dev
-```
-
-Sau đó mở:
-
-```text
-http://localhost:5173
-```
-
-## 9. Supabase Storage
-
-Project dùng Supabase Storage để lưu tài liệu upload.
-
-Cần cấu hình trong `backend-java/.env`:
-
-```env
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_KEY=your-supabase-service-role-key
-SUPABASE_BUCKET=documents
-```
-
-Trên Supabase cần có bucket tên `documents`. Nếu muốn preview file PDF trực tiếp trên web, bucket hoặc object policy phải cho phép đọc public, hoặc backend phải tạo signed URL.
-
-Không gửi Supabase service-role key trong README, GitHub hoặc file nộp bài.
-
-## 10. AI Summary Và AI Chat
-
-Luồng chạy chính:
-
-1. User upload tài liệu ở frontend.
-2. Java backend lưu file lên Supabase và metadata vào SQL Server.
-3. Java backend gọi Python AI service để tóm tắt hoặc chat.
-4. Python AI service gọi OpenAI/Gemini theo `.env`.
-5. Kết quả summary/chat được trả về frontend và/hoặc lưu DB.
-
-Để AI hoạt động thật, cần chạy cả:
-
-```text
-backend-java :8080
-backend-python :8000
-frontend :5173
-```
-
-Và cần có ít nhất một API key hợp lệ:
-
-```env
-OPENAI_API_KEY=...
-GEMINI_API_KEY=...
-```
-
-## 11. Tài Khoản Và Phân Quyền
-
-Database seed có thể đã có sẵn user/role tùy file SQL. Nếu cần tạo admin thủ công:
-
-1. Đăng ký user mới trên frontend.
-2. Mở SQL Server.
-3. Cập nhật `role_id` của user đó sang role admin theo dữ liệu trong bảng `ROLE`.
-
-Ví dụ kiểm tra role:
-
-```sql
-SELECT * FROM ROLE;
-SELECT user_id, email, full_name, role_id FROM [USER];
-```
-
-## 12. Lỗi Thường Gặp
-
-### Backend Java không kết nối được SQL Server
-
-Kiểm tra:
-
-- SQL Server đang chạy chưa.
-- Database `AI_StudyHub` đã tạo chưa.
-- `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` trong `backend-java/.env` đúng chưa.
-- TCP/IP port `1433` đã bật chưa.
-
-### Python báo port 8000 đã được dùng
-
-```powershell
-netstat -ano | findstr :8000
-Stop-Process -Id <PID> -Force
-```
-
-### Java báo port 8080 đã được dùng
-
-```powershell
-netstat -ano | findstr :8080
-Stop-Process -Id <PID> -Force
-```
-
-### Frontend không gọi được API
-
-Kiểm tra `frontend/.env`:
-
-```env
-VITE_API_URL=http://localhost:8080/api
-```
-
-Sau khi sửa `.env`, dừng và chạy lại `npm run dev`.
-
-### AI trả mock hoặc báo service unavailable
-
-Kiểm tra:
-
-- Python service đã chạy ở `http://127.0.0.1:8000/health` chưa.
-- `PYTHON_AI_BASE_URL` trong `backend-java/.env` đúng chưa.
-- `OPENAI_API_KEY` hoặc `GEMINI_API_KEY` còn quota và đúng chưa.
-- Terminal Python có log lỗi rate limit/token/API key không.
-
-### Upload được nhưng preview không mở
-
-Kiểm tra:
-
-- Supabase bucket `documents` có tồn tại không.
-- Object path lưu trong DB đúng không.
-- Bucket public hoặc backend có signed URL không.
-- File PDF không bị lỗi hoặc bị chặn CORS không.
-
-## 13. Checklist Trước Khi Gửi Project
-
-Nên gửi:
-
-```text
-backend-java/
-backend-python/
-frontend/
-AI_Study_Hub_full.sql
-AI_Study_Hub_seed.sql
-README.md
-package.json
-package-lock.json nếu cần
-```
-
-Không nên gửi:
-
-```text
-node_modules/
-frontend/node_modules/
-backend-python/.venv/
-backend-java/target/
-frontend/dist/
-.env
-logs/
-```
-
-Người nhận chạy lại dependencies bằng:
-
-```powershell
-cd frontend
-npm install
-
-cd ..\backend-python
 py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-
-cd ..\backend-java
-mvn dependency:resolve
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## 14. Lệnh Nhanh
+**React**
 
 ```powershell
-# Java backend
-cd backend-java
-mvn spring-boot:run
-
-# Python AI service
-cd backend-python
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
-
-# Frontend
 cd frontend
+npm ci
 npm run dev
 ```
+
+Trên macOS/Linux, dùng `python3.12` để tạo môi trường và `.venv/bin/python` cho hai lệnh tiếp theo.
+
+</details>
+
+### 4. Kiểm tra và bật AI
+
+1. Mở [Java health](http://localhost:8080/api/health) và [Python health](http://127.0.0.1:8000/health), sau đó mở [giao diện](http://localhost:5173).
+2. Đăng nhập quản trị, vào [Cấu hình AI](http://localhost:5173/admin/ai-config), khai báo nhà cung cấp, khóa truy cập và mô hình. Gán mô hình cho từng tác vụ cần dùng trong [Tasks](http://localhost:5173/admin/ai-config/tasks).
+3. Dùng tài khoản sinh viên tải một PDF có văn bản, mở lại tài liệu, kiểm tra tóm tắt rồi tạo và nộp một đề. Xem [các tình huống kiểm tra](docs/NGHIEP_VU_STUDENT.md#kiem-tra) để đối chiếu kết quả.
+
+## Khoanh vùng lỗi
+
+| Hiện tượng | Kiểm tra đầu tiên |
+| --- | --- |
+| Java dừng khi khởi động | Đối chiếu `mvn -version` với JDK 25, kết nối PostgreSQL và tên database. |
+| Trang web mở được nhưng API lỗi | Kiểm tra Java health và địa chỉ API trong [api.js](frontend/src/config/api.js). |
+| Python health thành công nhưng gọi AI bị 401 | Health được miễn kiểm tra khóa. So sánh khóa nội bộ hai dịch vụ rồi khởi động lại cả hai. |
+| Tải PDF được nhưng tệp Office lỗi | Kiểm tra đường dẫn cài LibreOffice và dung lượng còn lại sau chuyển đổi. |
+| Tài liệu đã xuất hiện nhưng chưa có tóm tắt | Xem trạng thái tóm tắt, log Java của tác vụ nền và cấu hình mô hình. Tránh tải lại tệp khi tác vụ còn chờ. |
+
+<a id="tests"></a>
+## Kiểm thử và đóng gói
+
+Chạy từng lệnh trong thư mục tương ứng sau khi cài các thư viện.
+
+| Thư mục | Lệnh | Phạm vi |
+| --- | --- | --- |
+| `frontend` | `npm test` | Gợi ý môn học và chương trình học |
+| `frontend` | `npm run test:ui` | [Kiểm thử trình duyệt](frontend/tests) cho tải tài liệu, bố cục quản trị và mô hình AI. Mặc định dùng Chrome. |
+| `frontend` | `npm run build` | Tạo bản dựng trong `frontend/dist` |
+| `backend-java` | `mvn test` | [Kiểm thử Spring Boot](backend-java/src/test) |
+| `backend-python` | `.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_routing.py` | [Kiểm thử định tuyến AI](backend-python/tests/test_routing.py) |
+
+Để kiểm tra liên thông, dùng [kịch bản sinh viên](docs/NGHIEP_VU_STUDENT.md#kiem-tra) và [kịch bản quản trị viên ở mục 8](docs/NGHIEP_VU_ADMIN.md). Ví dụ, sinh viên gửi tài liệu chờ duyệt, quản trị viên phê duyệt rồi sinh viên kiểm tra lại trạng thái công khai.
+
+Khi đóng gói mã nguồn, giữ các tệp mẫu cấu hình và script SQL. Loại trừ `.env`, `logs/`, `node_modules/`, `.venv/`, `target/` và `dist/`.

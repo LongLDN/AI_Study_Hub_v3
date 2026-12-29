@@ -38,3 +38,7 @@ Thumbs.db
 # ── LibreOffice / Tools ───────────────────────────────
 LibreOffice/
 **/LibreOffice/
+
+# Local runtime output
+/logs/
+/.vite/
