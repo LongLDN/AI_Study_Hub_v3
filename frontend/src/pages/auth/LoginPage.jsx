@@ -222,14 +222,14 @@ export default function LoginPage() {
                   objectFit: "contain",
                   margin: "0 auto 24px",
                   display: "block",
-                  filter: isDark ? "invert(1)" : "none",
+                  filter: isDark ? "invert(1) hue-rotate(180deg) brightness(1.35)" : "none",
                   mixBlendMode: isDark ? "screen" : "normal",
                 }}
               />
 
               <h1
                 style={{
-                  fontSize: "30px",
+                  fontSize: "24px",
                   fontWeight: "900",
                   color: isDark ? "#818cf8" : "#5046e5",
                   margin: "0 0 10px",
@@ -238,7 +238,7 @@ export default function LoginPage() {
               >
                 Welcome back
               </h1>
-              <p style={{ fontSize: "15px", color: isDark ? "#94a3b8" : "#524f63", margin: 0 }}>
+              <p style={{ fontSize: "13px", color: isDark ? "#94a3b8" : "#524f63", margin: 0 }}>
                 Enter your credentials to continue
               </p>
             </div>
@@ -248,7 +248,7 @@ export default function LoginPage() {
                 <label
                   style={{
                     display: "block",
-                    fontSize: "14px",
+                    fontSize: "12.5px",
                     fontWeight: "600",
                     color: isDark ? "#f8fafc" : "#1a1637",
                     marginBottom: "8px",
@@ -267,7 +267,7 @@ export default function LoginPage() {
                     borderRadius: "12px",
                     border: isDark ? "1.5px solid #334155" : "1.5px solid #e0dbf5",
                     background: isDark ? "#1e293b" : "#fff",
-                    fontSize: "15px",
+                    fontSize: "13px",
                     color: isDark ? "#f8fafc" : "#1a1637",
                     outline: "none",
                     boxSizing: "border-box",
@@ -292,7 +292,7 @@ export default function LoginPage() {
                 >
                   <label
                     style={{
-                      fontSize: "14px",
+                      fontSize: "12.5px",
                       fontWeight: "600",
                       color: isDark ? "#f8fafc" : "#1a1637",
                     }}
@@ -323,7 +323,7 @@ export default function LoginPage() {
                       borderRadius: "12px",
                       border: isDark ? "1.5px solid #334155" : "1.5px solid #e0dbf5",
                       background: isDark ? "#1e293b" : "#fff",
-                      fontSize: "15px",
+                      fontSize: "13px",
                       color: isDark ? "#f8fafc" : "#1a1637",
                       outline: "none",
                       boxSizing: "border-box",
@@ -363,7 +363,7 @@ export default function LoginPage() {
                   display: "flex",
                   alignItems: "center",
                   gap: "10px",
-                  fontSize: "14px",
+                  fontSize: "12.5px",
                   color: isDark ? "#cbd5e1" : "#1a1637",
                   marginBottom: "24px",
                   cursor: "pointer",
@@ -383,13 +383,7 @@ export default function LoginPage() {
               </label>
 
               {message && (
-                <p
-                  style={{
-                    fontSize: "13px",
-                    color: "#ef4444",
-                    margin: "-12px 0 16px",
-                  }}
-                >
+                <p className="error-message" style={{ margin: "-12px 0 16px" }}>
                   {message}
                 </p>
               )}
@@ -405,7 +399,7 @@ export default function LoginPage() {
                   background:
                     "linear-gradient(135deg, #6352e5 0%, #4c45e5 60%, #8c84f0 100%)",
                   color: "#fff",
-                  fontSize: "16px",
+                  fontSize: "14px",
                   fontWeight: "700",
                   cursor: loading ? "not-allowed" : "pointer",
                   display: "flex",
@@ -472,7 +466,7 @@ export default function LoginPage() {
                     borderRadius: "12px",
                     border: isDark ? "1.5px solid #334155" : "1.5px solid #e0dbf5",
                     background: isDark ? "#1e293b" : "#fff",
-                    fontSize: "15px",
+                    fontSize: "13px",
                     fontWeight: "600",
                     color: isDark ? "#f8fafc" : "#1a1637",
                     cursor: "pointer",
@@ -507,7 +501,7 @@ export default function LoginPage() {
                   borderRadius: "12px",
                   border: isDark ? "1.5px solid #334155" : "1.5px solid #e0dbf5",
                   background: isDark ? "#1e293b" : "#fff",
-                  fontSize: "15px",
+                  fontSize: "13px",
                   fontWeight: "600",
                   color: isDark ? "#f8fafc" : "#1a1637",
                   cursor: "pointer",
@@ -521,7 +515,7 @@ export default function LoginPage() {
             <p
               style={{
                 textAlign: "center",
-                fontSize: "14px",
+                fontSize: "12.5px",
                 color: isDark ? "#94a3b8" : "#6b6880",
                 margin: 0,
               }}

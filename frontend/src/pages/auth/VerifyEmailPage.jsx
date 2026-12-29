@@ -126,14 +126,14 @@ export default function VerifyEmailPage() {
               <div style={{ width: "80px", height: "80px", borderRadius: "20px", background: isDark ? "rgba(129, 140, 248, 0.15)" : "rgba(99,82,229,0.1)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}>
                 <ShieldIcon />
               </div>
-              <p style={{ fontSize: "14px", fontWeight: "700", letterSpacing: "1.5px", color: isDark ? "#818cf8" : "#5046e5", margin: "0 0 12px" }}>
+              <p style={{ fontSize: "12.5px", fontWeight: "700", letterSpacing: "1.5px", color: isDark ? "#818cf8" : "#5046e5", margin: "0 0 12px" }}>
                 IDENTITY VERIFICATION
               </p>
-              <h1 style={{ fontSize: "30px", fontWeight: "900", color: isDark ? "#f8fafc" : "#1a1637", margin: "0 0 14px", letterSpacing: "-0.5px" }}>
+              <h1 style={{ fontSize: "24px", fontWeight: "900", color: isDark ? "#f8fafc" : "#1a1637", margin: "0 0 14px", letterSpacing: "-0.5px" }}>
                 {urlToken ? "Verifying..." : "Check your email"}
               </h1>
               {!urlToken && (
-                <p style={{ fontSize: "15px", color: isDark ? "#94a3b8" : "#524f63", margin: 0, lineHeight: "1.6" }}>
+                <p style={{ fontSize: "13px", color: isDark ? "#94a3b8" : "#524f63", margin: 0, lineHeight: "1.6" }}>
                   We sent a 6-digit code to{" "}
                   {email
                     ? <strong style={{ color: isDark ? "#f8fafc" : "#1a1637" }}>{email}</strong>
@@ -162,7 +162,7 @@ export default function VerifyEmailPage() {
                         width: "52px",
                         height: "60px",
                         textAlign: "center",
-                        fontSize: "24px",
+                        fontSize: "20px",
                         fontWeight: "800",
                         color: isDark ? "#f8fafc" : "#1a1637",
                         border: isDark
@@ -183,7 +183,7 @@ export default function VerifyEmailPage() {
                 </div>
 
                 {message && (
-                  <p style={{ fontSize: "14px", fontWeight: "600", color: isError ? "#ef4444" : "#22c55e", margin: "-8px 0 18px", textAlign: "center", lineHeight: "1.5" }}>
+                  <p className={isError ? "error-message" : undefined} style={{ fontSize: "12.5px", fontWeight: "600", color: isError ? "#ef4444" : "#22c55e", margin: "-8px 0 18px", textAlign: "center", lineHeight: "1.5" }}>
                     {message}
                   </p>
                 )}
@@ -200,7 +200,7 @@ export default function VerifyEmailPage() {
                       ? "linear-gradient(135deg, #6352e5 0%, #4c45e5 60%, #8c84f0 100%)"
                       : isDark ? "#334155" : "#d8d4e8",
                     color: "#fff",
-                    fontSize: "16px",
+                    fontSize: "14px",
                     fontWeight: "700",
                     cursor: isComplete && !loading ? "pointer" : "not-allowed",
                     display: "flex",
@@ -223,18 +223,18 @@ export default function VerifyEmailPage() {
 
             {/* Message khi auto-verify từ link */}
             {urlToken && message && (
-              <p style={{ fontSize: "14px", fontWeight: "600", color: isError ? "#ef4444" : "#22c55e", textAlign: "center", lineHeight: "1.5" }}>
+              <p className={isError ? "error-message" : undefined} style={{ fontSize: "12.5px", fontWeight: "600", color: isError ? "#ef4444" : "#22c55e", textAlign: "center", lineHeight: "1.5" }}>
                 {message}
               </p>
             )}
 
-            <p style={{ textAlign: "center", fontSize: "14px", color: isDark ? "#94a3b8" : "#6b6880", margin: "20px 0 0" }}>
+            <p style={{ textAlign: "center", fontSize: "12.5px", color: isDark ? "#94a3b8" : "#6b6880", margin: "20px 0 0" }}>
               Didn't receive the email? Check your inbox or spam folder.
             </p>
 
             <div style={{ height: "1px", background: isDark ? "#334155" : "#e8e4f5", margin: "24px 0" }} />
 
-            <p style={{ textAlign: "center", fontSize: "14px", margin: 0 }}>
+            <p style={{ textAlign: "center", fontSize: "12.5px", margin: 0 }}>
               <Link to="/login" style={{ color: isDark ? "#818cf8" : "#5046e5", fontWeight: "700", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "6px" }}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={isDark ? "#818cf8" : "#5046e5"} strokeWidth="2.5">
                   <path d="M19 12H5M12 19l-7-7 7-7" />

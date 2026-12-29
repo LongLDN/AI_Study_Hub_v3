@@ -108,10 +108,10 @@ export default function ForgotPasswordPage() {
 
               <p
                 style={{
-                  fontSize: "14px",
+                  fontSize: "12.5px",
                   fontWeight: "700",
                   letterSpacing: "1.5px",
-                  color: "#5046e5",
+                  color: "var(--dark-accent, #5046e5)",
                   margin: "0 0 12px",
                 }}
               >
@@ -119,9 +119,9 @@ export default function ForgotPasswordPage() {
               </p>
               <h1
                 style={{
-                  fontSize: "30px",
+                  fontSize: "24px",
                   fontWeight: "900",
-                  color: "#1a1637",
+                  color: "var(--dark-title, #1a1637)",
                   margin: "0 0 14px",
                   letterSpacing: "-0.5px",
                 }}
@@ -130,8 +130,8 @@ export default function ForgotPasswordPage() {
               </h1>
               <p
                 style={{
-                  fontSize: "15px",
-                  color: "#524f63",
+                  fontSize: "13px",
+                  color: "var(--dark-copy, #524f63)",
                   margin: 0,
                   lineHeight: "1.6",
                 }}
@@ -147,9 +147,9 @@ export default function ForgotPasswordPage() {
                 <label
                   style={{
                     display: "block",
-                    fontSize: "14px",
+                    fontSize: "12.5px",
                     fontWeight: "600",
-                    color: "#1a1637",
+                    color: "var(--dark-title, #1a1637)",
                     marginBottom: "8px",
                   }}
                 >
@@ -164,10 +164,10 @@ export default function ForgotPasswordPage() {
                     width: "100%",
                     padding: "13px 16px",
                     borderRadius: "12px",
-                    border: "1.5px solid #e0dbf5",
-                    background: "#fff",
-                    fontSize: "15px",
-                    color: "#1a1637",
+                    border: "1.5px solid var(--dark-control, #e0dbf5)",
+                    background: "var(--color-surface)",
+                    fontSize: "13px",
+                    color: "var(--dark-title, #1a1637)",
                     outline: "none",
                     boxSizing: "border-box",
                   }}
@@ -175,16 +175,16 @@ export default function ForgotPasswordPage() {
                     (e.currentTarget.style.borderColor = "#7a70e8")
                   }
                   onBlur={(e) =>
-                    (e.currentTarget.style.borderColor = "#e0dbf5")
+                    (e.currentTarget.style.borderColor = "var(--dark-control, #e0dbf5)")
                   }
                 />
               </div>
 
               {message && (
-                <p
+                <p className={isError ? "error-message" : undefined}
                   style={{
                     fontSize: "13px",
-                    color: isError ? "#e54545" : "#15803d",
+                    color: isError ? "var(--dark-danger, #e54545)" : "var(--dark-success, #15803d)",
                     margin: "-12px 0 18px",
                     lineHeight: "1.5",
                   }}
@@ -204,7 +204,7 @@ export default function ForgotPasswordPage() {
                   background:
                     "linear-gradient(135deg, #6352e5 0%, #4c45e5 60%, #8c84f0 100%)",
                   color: "#fff",
-                  fontSize: "16px",
+                  fontSize: "14px",
                   fontWeight: "700",
                   cursor: loading ? "not-allowed" : "pointer",
                   display: "flex",
@@ -231,16 +231,16 @@ export default function ForgotPasswordPage() {
             <div
               style={{
                 height: "1px",
-                background: "#e8e4f5",
+                background: "var(--dark-border, #e8e4f5)",
                 margin: "28px 0 24px",
               }}
             />
 
-            <p style={{ textAlign: "center", fontSize: "14px", margin: 0 }}>
+            <p style={{ textAlign: "center", fontSize: "12.5px", margin: 0 }}>
               <Link
                 to="/login"
                 style={{
-                  color: "#5046e5",
+                  color: "var(--dark-accent, #5046e5)",
                   fontWeight: "700",
                   textDecoration: "none",
                   display: "inline-flex",

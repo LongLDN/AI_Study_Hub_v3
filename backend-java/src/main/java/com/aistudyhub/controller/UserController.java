@@ -78,7 +78,7 @@ public class UserController {
             String publicUrl = supabaseUrl + "/storage/v1/object/public/avatars/" + objectKey;
 
             jdbc.update("""
-                    UPDATE dbo.[USER] SET avatar_url = ?, updated_at = GETDATE()
+                    UPDATE \"user\" SET avatar_url = ?, updated_at = LOCALTIMESTAMP
                     WHERE user_id = ?
                     """, publicUrl, userId);
 
@@ -101,7 +101,7 @@ public class UserController {
     public ResponseEntity<MessageResponse> removeAvatar(@PathVariable Integer userId) {
         userId = currentUser.id();
         jdbc.update("""
-                UPDATE dbo.[USER] SET avatar_url = NULL, updated_at = GETDATE()
+                UPDATE \"user\" SET avatar_url = NULL, updated_at = LOCALTIMESTAMP
                 WHERE user_id = ?
                 """, userId);
         return ResponseEntity.ok(new MessageResponse("Avatar removed"));
@@ -133,8 +133,8 @@ public class UserController {
         Integer uId = currentUser.id();
         Map<String, Object> row = jdbc.queryForMap("""
                 SELECT u.user_id, u.full_name, u.email, u.avatar_url, u.created_at, u.major_id, m.major_name
-                FROM dbo.[USER] u
-                LEFT JOIN dbo.MAJOR m ON u.major_id = m.major_id
+                FROM \"user\" u
+                LEFT JOIN MAJOR m ON u.major_id = m.major_id
                 WHERE u.user_id = ?
                 """, uId);
 
@@ -173,13 +173,24 @@ public class UserController {
         }
 
         String majorName = null;
-        List<String> names = jdbc.query("SELECT major_name FROM dbo.MAJOR WHERE major_id = ?", (rs, rowNum) -> rs.getString("major_name"), majorId);
+        List<String> names = jdbc.query("SELECT major_name FROM MAJOR WHERE major_id = ?", (rs, rowNum) -> rs.getString("major_name"), majorId);
         if (names.isEmpty()) {
             throw new BadRequestException("Major not found: " + majorId);
         }
         majorName = names.get(0);
 
-        jdbc.update("UPDATE dbo.[USER] SET major_id = ?, updated_at = GETDATE() WHERE user_id = ?", majorId, uId);
+        Integer intake = payload.get("intakeId");
+        Integer semester = payload.get("currentSemesterId");
+        int saved = jdbc.update("""
+                UPDATE \"user\" SET intake_id = COALESCE(CAST(? AS INT), CASE WHEN major_id = ? THEN intake_id END),
+                    current_semester_id = CASE WHEN major_id=? AND CAST(? AS INT) IS NULL THEN current_semester_id ELSE CAST(? AS INT) END,
+                    major_id = ?, updated_at = LOCALTIMESTAMP WHERE user_id = ?
+                    AND (CAST(? AS INT) IS NULL OR EXISTS (SELECT 1 FROM INTAKE WHERE intake_id=? AND major_id=?))
+                    AND (CAST(? AS INT) IS NULL OR EXISTS (SELECT 1 FROM INTAKE i JOIN CURRICULUM_SUBJECT cs
+                        ON cs.curriculum_id=i.curriculum_id WHERE i.intake_id=? AND cs.semester_id=?))
+                """, intake, majorId, majorId, intake, semester, majorId, uId, intake, intake, majorId,
+                semester, intake, semester);
+        if (saved != 1) throw new BadRequestException("Invalid intake for this major.");
 
         Map<String, Object> res = new HashMap<>();
         res.put("message", "Major updated successfully");
@@ -200,7 +211,7 @@ public class UserController {
         Integer streakDays = 0;
         try {
             List<Map<String, Object>> streakRows = jdbc.queryForList("""
-                    SELECT current_streak FROM dbo.STUDY_STREAK WHERE user_id = ?
+                    SELECT current_streak FROM STUDY_STREAK WHERE user_id = ?
                     """, userId);
             if (!streakRows.isEmpty()) {
                 streakDays = toInt(streakRows.get(0).get("current_streak"));
@@ -212,7 +223,7 @@ public class UserController {
 
         // 3. Courses completed — số user_subjects
         Integer coursesCompleted = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM dbo.USER_SUBJECT WHERE user_id = ?
+                SELECT COUNT(*) FROM USER_SUBJECT WHERE user_id = ?
                 """, Integer.class, userId);
 
         // 4. Storage — cả hai con số đều đọc qua PlanQuotaService nên khớp tuyệt đối với
@@ -263,16 +274,16 @@ public class UserController {
         }
 
         jdbc.update("""
-                INSERT INTO dbo.USER_REPORT
+                INSERT INTO USER_REPORT
                     (user_id, category, rating, description, contact_email, is_anonymous, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'Pending', GETDATE())
+                VALUES (?, ?, ?, ?, ?, ?, 'Pending', LOCALTIMESTAMP)
                 """,
                 isAnonymous ? null : userId,
                 category,
                 rating,
                 description,
                 isAnonymous ? null : contactEmail,
-                isAnonymous ? 1 : 0);
+                isAnonymous);
 
         return ResponseEntity.ok(new MessageResponse("Report submitted successfully"));
     }
@@ -290,11 +301,11 @@ public class UserController {
         Boolean autoRenewal = body.get("autoRenewal") != null && (Boolean) body.get("autoRenewal");
 
         int affected = jdbc.update("""
-                UPDATE dbo.USER_SUBSCRIPTION
+                UPDATE USER_SUBSCRIPTION
                 SET auto_renewal = ?
                 WHERE user_id = ?
                   AND status NOT IN ('Cancelled', 'Expired')
-                """, autoRenewal ? 1 : 0, userId);
+                """, autoRenewal, userId);
 
         if (affected == 0) {
             return ResponseEntity.badRequest()
@@ -311,15 +322,15 @@ public class UserController {
     public ResponseEntity<Map<String, Object>> getSubscription(@PathVariable Integer userId) {
         userId = currentUser.id();
         List<Map<String, Object>> rows = jdbc.queryForList("""
-                SELECT TOP 1
+                SELECT
                     us.subscription_id, us.version_id, us.start_date, us.end_date, us.status, us.auto_renewal,
                     sp.plan_name, pv.version_no, pv.price, pv.duration_month, pv.max_storage,
                     pv.max_quiz_per_month, pv.features_json AS description, us.renewal_policy
-                FROM dbo.USER_SUBSCRIPTION us
-                JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
-                LEFT JOIN dbo.SUBSCRIPTION_PLAN_VERSION pv ON pv.version_id = us.version_id
+                FROM USER_SUBSCRIPTION us
+                JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+                LEFT JOIN SUBSCRIPTION_PLAN_VERSION pv ON pv.version_id = us.version_id
                 WHERE us.user_id = ?
-                ORDER BY us.end_date DESC, us.subscription_id DESC
+                ORDER BY us.end_date DESC, us.subscription_id DESC LIMIT 1
                 """, userId);
 
         // Quota comes from PlanQuotaService, not from pv, so the numbers shown here match what
@@ -347,7 +358,9 @@ public class UserController {
         result.put("planName", row.get("plan_name"));
         result.put("status", row.get("status"));
         result.put("startDate", row.get("start_date") != null ? row.get("start_date").toString() : "");
-        result.put("endDate", row.get("end_date") != null ? row.get("end_date").toString() : "");
+        boolean lifetime = "9999-12-31".equals(String.valueOf(row.get("end_date")));
+        result.put("lifetime", lifetime);
+        result.put("endDate", lifetime || row.get("end_date") == null ? "" : row.get("end_date").toString());
         result.put("price", row.get("price"));
         result.put("durationMonth", row.get("duration_month"));
         result.put("maxStorage", quota.maxStorageMb());
@@ -368,7 +381,7 @@ public class UserController {
         List<Map<String, Object>> payments = jdbc.queryForList("""
                 SELECT payment_id, plan_code, billing_cycle, amount, status,
                        created_at, paid_at
-                FROM dbo.PAYMENT
+                FROM PAYMENT
                 WHERE user_id = ?
                 ORDER BY created_at DESC
                 """, userId);
@@ -383,7 +396,7 @@ public class UserController {
     public ResponseEntity<MessageResponse> cancelSubscription(@PathVariable Integer userId) {
         userId = currentUser.id();
         int affected = jdbc.update("""
-                UPDATE dbo.USER_SUBSCRIPTION
+                UPDATE USER_SUBSCRIPTION
                 SET status = 'Cancelled'
                 WHERE user_id = ?
                   AND status NOT IN ('Cancelled', 'Expired')
@@ -404,12 +417,10 @@ public class UserController {
     public ResponseEntity<List<Map<String, Object>>> getSessions(@PathVariable Integer userId) {
         userId = currentUser.id();
         List<Map<String, Object>> sessions = jdbc.queryForList("""
-                SELECT token_id, device_info, ip_address, created_at, last_used_at, is_used
-                FROM dbo.TOKEN
+                SELECT session_id AS token_id, device_info, ip_address, created_at, last_used_at, FALSE AS is_used
+                FROM login_session
                 WHERE user_id = ?
-                  AND token_type = 'LOGIN_SESSION'
-                  AND is_used = 0
-                  AND expires_at > GETDATE()
+                  AND expires_at > LOCALTIMESTAMP
                 ORDER BY last_used_at DESC, created_at DESC
                 """, userId);
         return ResponseEntity.ok(sessions);
@@ -422,8 +433,8 @@ public class UserController {
             @PathVariable Integer tokenId) {
         userId = currentUser.id();
         jdbc.update("""
-                UPDATE dbo.TOKEN SET is_used = 1
-                WHERE token_id = ? AND user_id = ? AND token_type = 'LOGIN_SESSION'
+                DELETE FROM login_session
+                WHERE session_id = ? AND user_id = ?
                 """, tokenId, userId);
         return ResponseEntity.ok(new MessageResponse("Session revoked"));
     }
@@ -433,11 +444,11 @@ public class UserController {
     public ResponseEntity<MessageResponse> deleteChatHistory(@PathVariable Integer userId) {
         userId = currentUser.id();
         jdbc.update("""
-                DELETE cm FROM dbo.CHAT_MESSAGE cm
-                JOIN dbo.CHAT_SESSION cs ON cs.session_id = cm.session_id
+                DELETE cm FROM CHAT_MESSAGE cm
+                JOIN CHAT_SESSION cs ON cs.session_id = cm.session_id
                 WHERE cs.user_id = ?
                 """, userId);
-        jdbc.update("DELETE FROM dbo.CHAT_SESSION WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM CHAT_SESSION WHERE user_id = ?", userId);
         return ResponseEntity.ok(new MessageResponse("Chat history deleted successfully"));
     }
 
@@ -463,22 +474,22 @@ public class UserController {
             // UQ_USER_email sẽ chặn ở tầng DB, nhưng kiểm trước để trả về câu dễ hiểu
             // thay vì một lỗi ràng buộc SQL.
             Integer taken = jdbc.queryForObject("""
-                    SELECT COUNT(*) FROM dbo.[USER]
+                    SELECT COUNT(*) FROM \"user\"
                     WHERE LOWER(email) = LOWER(?) AND user_id <> ?
                     """, Integer.class, normalized, userId);
             if (taken != null && taken > 0) {
                 throw new ConflictException("That email is already used by another account.");
             }
             jdbc.update("""
-                    UPDATE dbo.[USER]
-                    SET email = ?, updated_at = GETDATE()
+                    UPDATE \"user\"
+                    SET email = ?, updated_at = LOCALTIMESTAMP
                     WHERE user_id = ?
                     """, normalized, userId);
         }
 
         jdbc.update("""
-                UPDATE dbo.[USER]
-                SET full_name = ?, updated_at = GETDATE()
+                UPDATE \"user\"
+                SET full_name = ?, updated_at = LOCALTIMESTAMP
                 WHERE user_id = ?
                 """, fullName.trim(), userId);
 
@@ -493,7 +504,7 @@ public class UserController {
         userId = currentUser.id();
 
         String currentHash = jdbc.queryForObject("""
-                SELECT password_hash FROM dbo.[USER] WHERE user_id = ?
+                SELECT password_hash FROM \"user\" WHERE user_id = ?
                 """, String.class, userId);
 
         if (currentHash == null || !passwordEncoder.matches(req.getCurrentPassword(), currentHash)) {
@@ -503,7 +514,7 @@ public class UserController {
 
         String newHash = passwordEncoder.encode(req.getNewPassword());
         jdbc.update("""
-                UPDATE dbo.[USER] SET password_hash = ?, updated_at = GETDATE()
+                UPDATE \"user\" SET password_hash = ?, updated_at = LOCALTIMESTAMP
                 WHERE user_id = ?
                 """, newHash, userId);
 
@@ -519,7 +530,7 @@ public class UserController {
                        learning_notifications, ai_notifications,
                        achievement_notifications, security_notifications,
                        profile_visibility, show_streak, language, timezone
-                FROM dbo.USER_SETTINGS
+                FROM USER_SETTINGS
                 WHERE user_id = ?
                 """, userId);
 
@@ -561,7 +572,7 @@ public class UserController {
         userId = currentUser.id();
 
         int affected = jdbc.update("""
-                UPDATE dbo.USER_SETTINGS
+                UPDATE USER_SETTINGS
                 SET email_notifications       = COALESCE(?, email_notifications),
                     push_notifications        = COALESCE(?, push_notifications),
                     learning_notifications    = COALESCE(?, learning_notifications),
@@ -572,7 +583,7 @@ public class UserController {
                     show_streak               = COALESCE(?, show_streak),
                     language                  = COALESCE(?, language),
                     timezone                  = COALESCE(?, timezone),
-                    updated_at                = GETDATE()
+                    updated_at                = LOCALTIMESTAMP
                 WHERE user_id = ?
                 """,
                 req.getEmailNotifications(),
@@ -589,12 +600,12 @@ public class UserController {
 
         if (affected == 0) {
             jdbc.update("""
-                    INSERT INTO dbo.USER_SETTINGS
+                    INSERT INTO USER_SETTINGS
                         (user_id, email_notifications, push_notifications,
                          learning_notifications, ai_notifications,
                          achievement_notifications, security_notifications,
                          profile_visibility, show_streak, language, timezone, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, GETDATE())
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, LOCALTIMESTAMP)
                     """,
                     userId,
                     req.getEmailNotifications()       != null ? req.getEmailNotifications()       : true,
@@ -617,10 +628,10 @@ public class UserController {
     public ResponseEntity<MessageResponse> deleteAccount(@PathVariable Integer userId) {
         userId = currentUser.id();
         int affected = jdbc.update("""
-                UPDATE dbo.[USER]
+                UPDATE \"user\"
                 SET status     = 'Deleted',
-                    deleted_at = GETDATE(),
-                    updated_at = GETDATE()
+                    deleted_at = LOCALTIMESTAMP,
+                    updated_at = LOCALTIMESTAMP
                 WHERE user_id = ?
                   AND status  != 'Deleted'
                 """, userId);
@@ -631,10 +642,8 @@ public class UserController {
 
         // Revoke all active login sessions
         jdbc.update("""
-                UPDATE dbo.TOKEN SET is_used = 1
+                DELETE FROM login_session
                 WHERE user_id    = ?
-                  AND token_type = 'LOGIN_SESSION'
-                  AND is_used    = 0
                 """, userId);
 
         return ResponseEntity.ok(new MessageResponse("Account deleted successfully."));
@@ -645,11 +654,11 @@ public class UserController {
         try {
             String planName = jdbc.queryForObject("""
                     WITH latest_subscription AS (
-                        SELECT TOP 1 sp.plan_name
-                        FROM dbo.USER_SUBSCRIPTION us
-                        JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+                        SELECT sp.plan_name
+                        FROM USER_SUBSCRIPTION us
+                        JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
                         WHERE us.user_id = ?
-                        ORDER BY us.end_date DESC, us.subscription_id DESC
+                        ORDER BY us.end_date DESC, us.subscription_id DESC LIMIT 1
                     )
                     SELECT COALESCE((SELECT plan_name FROM latest_subscription), 'Basic')
                     """, String.class, userId);

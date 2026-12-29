@@ -1,6 +1,8 @@
+import { BookOpen, Clock, Flame } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { userService } from "../../services/userService";
+import IntakeSelect from "../../components/student/IntakeSelect";
 import MajorSelector from "../../components/student/MajorSelector";
 import PlanBadge from "../../components/common/PlanBadge";
 import { libraryApi, userSubjectApi } from "../../services/libraryApi";
@@ -72,7 +74,7 @@ const ACTIVITY_STYLES = {
   },
   chat: {
     bg: "bg-indigo-50",
-    stroke: "#6366f1",
+    stroke: "var(--dark-accent, #6366f1)",
     icon: (
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
     ),
@@ -279,12 +281,12 @@ export default function StudentProfilePage() {
   }
 
   return (
-    <div className="p-7 bg-gray-50">
+    <div className="p-4 md:p-7 bg-gray-50">
       {/* ── Header card ──────────────────────────────────────────── */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 mb-5">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-6">
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4 sm:p-6 mb-5">
+        <div className="flex flex-col xl:flex-row xl:items-center gap-6">
           {/* Avatar + info */}
-          <div className="flex items-center gap-4 flex-1">
+          <div className="flex items-center gap-4 flex-1 min-w-0">
             {/* Bút chì nằm đè lên avatar: nơi người dùng tìm khi muốn sửa thông tin
                 của mình chính là ảnh và tên, không phải một trang Settings khác. */}
             <div className="relative shrink-0">
@@ -308,15 +310,13 @@ export default function StudentProfilePage() {
               </button>
             </div>
 
-            <div>
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-2xl font-black text-gray-900">
                   {displayName}
                 </h1>
                 <PlanBadge plan={displayPlan} />
               </div>
-              {/* Ba dòng meta dùng chung một gap để nhịp dòng đều nhau; đặt margin
-                  riêng cho từng dòng là lý do trước đây dòng ngành bị thưa hơn. */}
               <div className="mt-1.5 flex flex-col gap-1">
               <p className="text-sm text-gray-500">{displayEmail}</p>
               {joinedAt && (
@@ -339,72 +339,46 @@ export default function StudentProfilePage() {
                   Joined {joinedAt}
                 </p>
               )}
-
-              {/* Ngành nằm cùng khối nhận dạng (tên, email, gói, ngày tham gia) vì
-                  nó là thuộc tính của người dùng, không phải số liệu học tập. Dùng
-                  biến thể ghost để cùng nhịp "icon + chữ" với dòng Joined bên trên;
-                  bước xác nhận nằm ở modal nên không cần nút Change riêng. */}
-              <div>
-                <MajorSelector
-                  variant="ghost"
-                  allowAll={false}
-                  currentLabel={profile?.majorName || ""}
-                  selectedMajorId={profile?.majorId ?? null}
-                  onSelectMajor={(majorId) => {
-                    // Chọn lại đúng ngành đang học thì không phải một thay đổi.
-                    if (!majorId || majorId === profile?.majorId) return;
-                    setMajorError("");
-                    setPendingMajorId(majorId);
-                  }}
-                />
-              </div>
-              {majorError && (
-                <p className="text-xs font-semibold text-red-500">
-                  {majorError}
-                </p>
-              )}
               </div>
             </div>
           </div>
 
-          {/* Stats */}
-          <div className="flex lg:justify-end">
-            <div className="flex items-center gap-6">
-              <div className="text-center">
-                <div className="flex items-center gap-1 justify-center">
-                  <span className="text-2xl font-black text-gray-900">
-                    {streakDays}
-                  </span>
-                  <span className="text-lg">🔥</span>
-                </div>
-                <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mt-0.5">
-                  Days Streak
-                </p>
+          <dl className="grid grid-cols-3 gap-2 xl:w-[45%]">
+            {[
+              { label: "Day streak", value: streakDays, icon: Flame, color: "text-orange-500" },
+              { label: "Study time", value: formatStudyTime(studyTimeMinutes), icon: Clock, color: "text-indigo-500" },
+              { label: "Courses", value: coursesCompleted, icon: BookOpen, color: "text-emerald-500" },
+            ].map(({ label, value, icon: Icon, color }) => (
+              <div key={label} className="flex flex-col-reverse items-center justify-center gap-1 rounded-xl bg-gray-50 py-3">
+                <dt className="text-center text-xs font-medium text-gray-500">{label}</dt>
+                <dd className="flex flex-wrap items-center justify-center gap-1.5 text-base font-bold text-gray-900">
+                  <Icon size={17} className={color} aria-hidden="true" />
+                  {value}
+                </dd>
               </div>
-              <div className="text-center">
-                <div className="flex items-center gap-1 justify-center">
-                  <span className="text-lg">⏱</span>
-                  <span className="text-2xl font-black text-gray-900">
-                    {formatStudyTime(studyTimeMinutes)}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mt-0.5">
-                  Study Time
-                </p>
-              </div>
-              <div className="text-center">
-                <div className="flex items-center gap-1 justify-center">
-                  <span className="text-lg">📚</span>
-                  <span className="text-2xl font-black text-gray-900">
-                    {coursesCompleted}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mt-0.5">
-                  Courses
-                </p>
-              </div>
-            </div>
+            ))}
+          </dl>
+        </div>
+
+        <div className="mt-5 grid gap-4 border-t border-gray-100 pt-4 md:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-2">
+            <span className="text-xs font-semibold text-gray-500">Major</span>
+            <MajorSelector
+              variant="field"
+              className="w-full"
+              allowAll={false}
+              currentLabel={profile?.majorName || ""}
+              selectedMajorId={profile?.majorId ?? null}
+              onSelectMajor={(majorId) => {
+                // Chọn lại đúng ngành đang học thì không phải một thay đổi.
+                if (!majorId || majorId === profile?.majorId) return;
+                setMajorError("");
+                setPendingMajorId(majorId);
+              }}
+            />
+            {majorError && <p className="error-message" role="alert">{majorError}</p>}
           </div>
+          {profile?.majorId && <IntakeSelect key={profile.majorId} major={profile.majorId} />}
         </div>
       </div>
 
@@ -510,7 +484,7 @@ export default function StudentProfilePage() {
         {/* Right column */}
         <div className="flex flex-col gap-5">
           {/* Recent Activity */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+          <div className="flex-1 bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
             <h2 className="text-lg font-black text-gray-900 mb-4">
               Recent Activity
             </h2>

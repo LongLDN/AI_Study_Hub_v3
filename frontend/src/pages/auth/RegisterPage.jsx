@@ -4,6 +4,8 @@ import Navbar from "../../components/landing/Navbar";
 import Footer from "../../components/landing/Footer";
 import logoFPT from "../../assets/logos/logo-FPT.png";
 import { authService } from "../../services/authService";
+import { API_BASE_URL } from "../../config/api";
+import { CurrentSemester, intakeLabel } from "../../components/student/IntakeSelect";
 import { useTheme } from "../../context/ThemeContext";
 
 const UserIcon = () => (
@@ -132,10 +134,22 @@ export default function RegisterPage() {
   const { isDark } = useTheme();
 
   const [fullName, setFullName] = useState("");
+  const [intakes, setIntakes] = useState([]);
+  const [intake, setIntake] = useState("");
+  const [terms,setTerms] = useState([]);
+  const [semester,setSemester] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(API_BASE_URL + "/registration/intakes", {signal:controller.signal})
+      .then(res => res.ok ? res.json() : [])
+      .then(data => { setIntakes(data.intakes ?? []); setTerms(data.terms ?? []); })
+      .catch(() => {}); // Students can also choose during onboarding.
+    return () => controller.abort();
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -179,11 +193,12 @@ export default function RegisterPage() {
 
   const handleRegister = async (e) => {
     e.preventDefault();
+    if (!agreed || loading) return;
     setMessage("");
     setLoading(true);
 
     try {
-      await authService.register({ fullName, email, password });
+      await authService.register({ fullName, email, password, intakeId: Number(intake) || null, currentSemesterId:semester });
       navigate("/verify-email", { state: { email } });
     } catch (error) {
       setMessage(error.message || "Registration failed. Please try again.");
@@ -235,7 +250,7 @@ export default function RegisterPage() {
             </h1>
             <p
               style={{
-                fontSize: "17px",
+                fontSize: "14.5px",
                 lineHeight: "1.7",
                 color: "rgba(255,255,255,0.85)",
                 margin: 0,
@@ -287,7 +302,7 @@ export default function RegisterPage() {
                     </svg>
                   </div>
                   <span
-                    style={{ fontSize: "15px", color: "rgba(255,255,255,0.9)" }}
+                    style={{ fontSize: "13px", color: "rgba(255,255,255,0.9)" }}
                   >
                     {text}
                   </span>
@@ -327,7 +342,7 @@ export default function RegisterPage() {
               }}
             >
               <UniversityLogo />
-              <span style={{ fontSize: "15px", fontWeight: "600" }}>
+              <span style={{ fontSize: "13px", fontWeight: "600" }}>
                 FPT University
               </span>
             </div>
@@ -350,7 +365,7 @@ export default function RegisterPage() {
           <div style={{ width: "100%", maxWidth: "440px" }}>
             <h2
               style={{
-                fontSize: "32px",
+                fontSize: "25px",
                 fontWeight: "900",
                 color: isDark ? "#818cf8" : "#5046e5",
                 margin: "0 0 10px",
@@ -360,7 +375,7 @@ export default function RegisterPage() {
               Create your account
             </h2>
             <p
-              style={{ fontSize: "15px", color: isDark ? "#94a3b8" : "#524f63", margin: "0 0 32px" }}
+              style={{ fontSize: "13px", color: isDark ? "#94a3b8" : "#524f63", margin: "0 0 32px" }}
             >
               Start your journey to smarter studying today.
             </p>
@@ -371,9 +386,9 @@ export default function RegisterPage() {
                 <label
                   style={{
                     display: "block",
-                    fontSize: "14px",
+                    fontSize: "12.5px",
                     fontWeight: "600",
-                    color: "#1a1637",
+                    color: "var(--dark-title, #1a1637)",
                     marginBottom: "8px",
                   }}
                 >
@@ -400,10 +415,10 @@ export default function RegisterPage() {
                       width: "100%",
                       padding: "13px 16px 13px 44px",
                       borderRadius: "12px",
-                      border: "1.5px solid #e0dbf5",
-                      background: "#fff",
-                      fontSize: "15px",
-                      color: "#1a1637",
+                      border: "1.5px solid var(--dark-control, #e0dbf5)",
+                      background: "var(--color-surface)",
+                      fontSize: "13px",
+                      color: "var(--dark-title, #1a1637)",
                       outline: "none",
                       boxSizing: "border-box",
                     }}
@@ -411,7 +426,7 @@ export default function RegisterPage() {
                       (e.currentTarget.style.borderColor = "#7a70e8")
                     }
                     onBlur={(e) =>
-                      (e.currentTarget.style.borderColor = "#e0dbf5")
+                      (e.currentTarget.style.borderColor = "var(--dark-control, #e0dbf5)")
                     }
                   />
                 </div>
@@ -421,9 +436,9 @@ export default function RegisterPage() {
                 <label
                   style={{
                     display: "block",
-                    fontSize: "14px",
+                    fontSize: "12.5px",
                     fontWeight: "600",
-                    color: "#1a1637",
+                    color: "var(--dark-title, #1a1637)",
                     marginBottom: "8px",
                   }}
                 >
@@ -450,10 +465,10 @@ export default function RegisterPage() {
                       width: "100%",
                       padding: "13px 16px 13px 44px",
                       borderRadius: "12px",
-                      border: "1.5px solid #e0dbf5",
-                      background: "#fff",
-                      fontSize: "15px",
-                      color: "#1a1637",
+                      border: "1.5px solid var(--dark-control, #e0dbf5)",
+                      background: "var(--color-surface)",
+                      fontSize: "13px",
+                      color: "var(--dark-title, #1a1637)",
                       outline: "none",
                       boxSizing: "border-box",
                     }}
@@ -461,7 +476,7 @@ export default function RegisterPage() {
                       (e.currentTarget.style.borderColor = "#7a70e8")
                     }
                     onBlur={(e) =>
-                      (e.currentTarget.style.borderColor = "#e0dbf5")
+                      (e.currentTarget.style.borderColor = "var(--dark-control, #e0dbf5)")
                     }
                   />
                 </div>
@@ -471,9 +486,9 @@ export default function RegisterPage() {
                 <label
                   style={{
                     display: "block",
-                    fontSize: "14px",
+                    fontSize: "12.5px",
                     fontWeight: "600",
-                    color: "#1a1637",
+                    color: "var(--dark-title, #1a1637)",
                     marginBottom: "8px",
                   }}
                 >
@@ -500,10 +515,10 @@ export default function RegisterPage() {
                       width: "100%",
                       padding: "13px 46px 13px 44px",
                       borderRadius: "12px",
-                      border: "1.5px solid #e0dbf5",
-                      background: "#fff",
-                      fontSize: "15px",
-                      color: "#1a1637",
+                      border: "1.5px solid var(--dark-control, #e0dbf5)",
+                      background: "var(--color-surface)",
+                      fontSize: "13px",
+                      color: "var(--dark-title, #1a1637)",
                       outline: "none",
                       boxSizing: "border-box",
                     }}
@@ -511,7 +526,7 @@ export default function RegisterPage() {
                       (e.currentTarget.style.borderColor = "#7a70e8")
                     }
                     onBlur={(e) =>
-                      (e.currentTarget.style.borderColor = "#e0dbf5")
+                      (e.currentTarget.style.borderColor = "var(--dark-control, #e0dbf5)")
                     }
                   />
                   <button
@@ -536,14 +551,23 @@ export default function RegisterPage() {
                   </button>
                 </div>
               </div>
+              {!!intakes.length && <label className="block mb-4 text-sm font-medium text-slate-700 dark:text-slate-200">
+                Major and entry intake (optional)
+                <select className="block w-full mt-2 rounded-xl p-3 border border-slate-300 bg-white dark:bg-slate-900 dark:border-slate-700"
+                  value={intake} onChange={e => {setIntake(e.target.value);setSemester(null);}}>
+                  <option value="">Choose later in Profile</option>
+                  {intakes.map(i => <option key={i.id} value={i.id}>{i.majorName} · {intakeLabel(i)}</option>)}
+                </select>
+              </label>}
+              <CurrentSemester terms={terms} intake={intake} value={semester} onChange={setSemester} />
 
               <label
                 style={{
                   display: "flex",
                   alignItems: "flex-start",
                   gap: "10px",
-                  fontSize: "14px",
-                  color: "#1a1637",
+                  fontSize: "12.5px",
+                  color: "var(--dark-title, #1a1637)",
                   marginBottom: "28px",
                   cursor: "pointer",
                   lineHeight: "1.5",
@@ -567,7 +591,7 @@ export default function RegisterPage() {
                   <Link
                     to="#"
                     style={{
-                      color: "#5046e5",
+                      color: "var(--dark-accent, #5046e5)",
                       fontWeight: "600",
                       textDecoration: "none",
                     }}
@@ -578,7 +602,7 @@ export default function RegisterPage() {
                   <Link
                     to="#"
                     style={{
-                      color: "#5046e5",
+                      color: "var(--dark-accent, #5046e5)",
                       fontWeight: "600",
                       textDecoration: "none",
                     }}
@@ -590,13 +614,7 @@ export default function RegisterPage() {
               </label>
 
               {message && (
-                <p
-                  style={{
-                    fontSize: "13px",
-                    color: "#e54545",
-                    margin: "-16px 0 18px",
-                  }}
-                >
+                <p className="error-message" style={{ margin: "-16px 0 18px" }}>
                   {message}
                 </p>
               )}
@@ -611,9 +629,9 @@ export default function RegisterPage() {
                   border: "none",
                   background: agreed && !loading
                     ? "linear-gradient(135deg, #6352e5 0%, #4c45e5 60%, #8c84f0 100%)"
-                    : "#d8d4e8",
+                    : "var(--dark-control, #d8d4e8)",
                   color: "#fff",
-                  fontSize: "16px",
+                  fontSize: "14px",
                   fontWeight: "700",
                   cursor: agreed && !loading ? "pointer" : "not-allowed",
                   display: "flex",
@@ -646,18 +664,18 @@ export default function RegisterPage() {
                 margin: "28px 0",
               }}
             >
-              <div style={{ flex: 1, height: "1px", background: "#e8e4f5" }} />
+              <div style={{ flex: 1, height: "1px", background: "var(--dark-border, #e8e4f5)" }} />
               <span
                 style={{
                   fontSize: "12px",
                   fontWeight: "600",
                   letterSpacing: "0.5px",
-                  color: "#9892ab",
+                  color: "var(--dark-muted, #9892ab)",
                 }}
               >
                 OR CONTINUE WITH
               </span>
-              <div style={{ flex: 1, height: "1px", background: "#e8e4f5" }} />
+              <div style={{ flex: 1, height: "1px", background: "var(--dark-border, #e8e4f5)" }} />
             </div>
 
             <div
@@ -679,11 +697,11 @@ export default function RegisterPage() {
                     gap: "8px",
                     padding: "12px",
                     borderRadius: "12px",
-                    border: "1.5px solid #e0dbf5",
-                    background: "#fff",
-                    fontSize: "15px",
+                    border: "1.5px solid var(--dark-control, #e0dbf5)",
+                    background: "var(--color-surface)",
+                    fontSize: "13px",
                     fontWeight: "600",
-                    color: "#1a1637",
+                    color: "var(--dark-title, #1a1637)",
                     cursor: "pointer",
                     pointerEvents: "none",
                   }}
@@ -714,11 +732,11 @@ export default function RegisterPage() {
                   gap: "8px",
                   padding: "12px",
                   borderRadius: "12px",
-                  border: "1.5px solid #e0dbf5",
-                  background: "#fff",
-                  fontSize: "15px",
+                  border: "1.5px solid var(--dark-control, #e0dbf5)",
+                  background: "var(--color-surface)",
+                  fontSize: "13px",
                   fontWeight: "600",
-                  color: "#1a1637",
+                  color: "var(--dark-title, #1a1637)",
                   cursor: "pointer",
                 }}
               >
@@ -730,8 +748,8 @@ export default function RegisterPage() {
             <p
               style={{
                 textAlign: "center",
-                fontSize: "14px",
-                color: "#6b6880",
+                fontSize: "12.5px",
+                color: "var(--dark-muted, #6b6880)",
                 margin: 0,
               }}
             >
@@ -739,7 +757,7 @@ export default function RegisterPage() {
               <Link
                 to="/login"
                 style={{
-                  color: "#5046e5",
+                  color: "var(--dark-accent, #5046e5)",
                   fontWeight: "700",
                   textDecoration: "none",
                 }}

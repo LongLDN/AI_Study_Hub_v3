@@ -66,7 +66,8 @@ export default function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const passwordsMatch = password.length > 0 && password === confirmPassword;
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -159,10 +160,10 @@ export default function ResetPasswordPage() {
 
               <p
                 style={{
-                  fontSize: "14px",
+                  fontSize: "12.5px",
                   fontWeight: "700",
                   letterSpacing: "1.5px",
-                  color: "#5046e5",
+                  color: "var(--dark-accent, #5046e5)",
                   margin: "0 0 12px",
                 }}
               >
@@ -170,9 +171,9 @@ export default function ResetPasswordPage() {
               </p>
               <h1
                 style={{
-                  fontSize: "30px",
+                  fontSize: "24px",
                   fontWeight: "900",
-                  color: "#1a1637",
+                  color: "var(--dark-title, #1a1637)",
                   margin: "0 0 14px",
                   letterSpacing: "-0.5px",
                 }}
@@ -181,8 +182,8 @@ export default function ResetPasswordPage() {
               </h1>
               <p
                 style={{
-                  fontSize: "15px",
-                  color: "#524f63",
+                  fontSize: "13px",
+                  color: "var(--dark-copy, #524f63)",
                   margin: 0,
                   lineHeight: "1.6",
                 }}
@@ -198,9 +199,9 @@ export default function ResetPasswordPage() {
                 <label
                   style={{
                     display: "block",
-                    fontSize: "14px",
+                    fontSize: "12.5px",
                     fontWeight: "600",
-                    color: "#1a1637",
+                    color: "var(--dark-title, #1a1637)",
                     marginBottom: "8px",
                   }}
                 >
@@ -227,10 +228,10 @@ export default function ResetPasswordPage() {
                       width: "100%",
                       padding: "13px 46px 13px 44px",
                       borderRadius: "12px",
-                      border: "1.5px solid #e0dbf5",
-                      background: "#fff",
-                      fontSize: "15px",
-                      color: "#1a1637",
+                      border: "1.5px solid var(--dark-control, #e0dbf5)",
+                      background: "var(--color-surface)",
+                      fontSize: "13px",
+                      color: "var(--dark-title, #1a1637)",
                       outline: "none",
                       boxSizing: "border-box",
                     }}
@@ -238,7 +239,7 @@ export default function ResetPasswordPage() {
                       (e.currentTarget.style.borderColor = "#7a70e8")
                     }
                     onBlur={(e) =>
-                      (e.currentTarget.style.borderColor = "#e0dbf5")
+                      (e.currentTarget.style.borderColor = "var(--dark-control, #e0dbf5)")
                     }
                   />
                   <button
@@ -268,9 +269,9 @@ export default function ResetPasswordPage() {
                 <label
                   style={{
                     display: "block",
-                    fontSize: "14px",
+                    fontSize: "12.5px",
                     fontWeight: "600",
-                    color: "#1a1637",
+                    color: "var(--dark-title, #1a1637)",
                     marginBottom: "8px",
                   }}
                 >
@@ -297,10 +298,10 @@ export default function ResetPasswordPage() {
                       width: "100%",
                       padding: "13px 46px 13px 44px",
                       borderRadius: "12px",
-                      border: "1.5px solid #e0dbf5",
-                      background: "#fff",
-                      fontSize: "15px",
-                      color: "#1a1637",
+                      border: "1.5px solid var(--dark-control, #e0dbf5)",
+                      background: "var(--color-surface)",
+                      fontSize: "13px",
+                      color: "var(--dark-title, #1a1637)",
                       outline: "none",
                       boxSizing: "border-box",
                     }}
@@ -308,7 +309,7 @@ export default function ResetPasswordPage() {
                       (e.currentTarget.style.borderColor = "#7a70e8")
                     }
                     onBlur={(e) =>
-                      (e.currentTarget.style.borderColor = "#e0dbf5")
+                      (e.currentTarget.style.borderColor = "var(--dark-control, #e0dbf5)")
                     }
                   />
                   <button
@@ -334,7 +335,7 @@ export default function ResetPasswordPage() {
                   <p
                     style={{
                       fontSize: "13px",
-                      color: "#e54545",
+                      color: "var(--dark-danger, #e54545)",
                       margin: "8px 0 0",
                     }}
                   >
@@ -342,13 +343,7 @@ export default function ResetPasswordPage() {
                   </p>
                 )}
                 {message && (
-                  <p
-                    style={{
-                      fontSize: "13px",
-                      color: "#e54545",
-                      margin: "8px 0 0",
-                    }}
-                  >
+                  <p className="error-message" style={{ margin: "8px 0 0" }}>
                     {message}
                   </p>
                 )}
@@ -364,9 +359,9 @@ export default function ResetPasswordPage() {
                   border: "none",
                   background: passwordsMatch && !loading
                     ? "linear-gradient(135deg, #6352e5 0%, #4c45e5 60%, #8c84f0 100%)"
-                    : "#d8d4e8",
+                    : "var(--dark-control, #d8d4e8)",
                   color: "#fff",
-                  fontSize: "16px",
+                  fontSize: "14px",
                   fontWeight: "700",
                   cursor: passwordsMatch && !loading ? "pointer" : "not-allowed",
                   display: "flex",
@@ -396,16 +391,16 @@ export default function ResetPasswordPage() {
             <div
               style={{
                 height: "1px",
-                background: "#e8e4f5",
+                background: "var(--dark-border, #e8e4f5)",
                 margin: "28px 0 24px",
               }}
             />
 
-            <p style={{ textAlign: "center", fontSize: "14px", margin: 0 }}>
+            <p style={{ textAlign: "center", fontSize: "12.5px", margin: 0 }}>
               <Link
                 to="/login"
                 style={{
-                  color: "#5046e5",
+                  color: "var(--dark-accent, #5046e5)",
                   fontWeight: "700",
                   textDecoration: "none",
                   display: "inline-flex",

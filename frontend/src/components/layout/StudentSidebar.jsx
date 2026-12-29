@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation, useSearchParams } from "react-router-dom";
 import logoImg from "../../assets/logos/logo.png";
 import logoIcon from "../../assets/logos/logo-icon.png";
 import { useSidebarContext } from "../../hooks/useSidebar";
 import UpgradePricingModal from "../student/UpgradePricingModal";
-import UserAvatar from "../common/UserAvatar";
+import AccountMenu from "./AccountMenu";
 import { useTheme } from "../../context/ThemeContext";
 
 
@@ -123,11 +123,8 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
   const { isDark } = useTheme();
   const { collapsed, toggle } = useSidebarContext();
   const location = useLocation();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const [showUserMenu, setShowUserMenu] = useState(false);
-  const userMenuRef = useRef(null);
 
   // Auto-open upgrade modal when redirected from PricingPage → Login with ?upgrade=1
   useEffect(() => {
@@ -163,25 +160,6 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
     window.addEventListener("user-profile-updated", handler);
     return () => window.removeEventListener("user-profile-updated", handler);
   }, []);
-
-  useEffect(() => {
-    if (!showUserMenu) return;
-    const handler = (e) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
-        setShowUserMenu(false);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [showUserMenu]);
-
-  const handleLogout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    localStorage.removeItem("rememberMe");
-    sessionStorage.clear();
-    navigate("/login", { replace: true });
-  };
 
   const homeRelatedPaths = ["/student/home", "/student/courses/"];
   const isHomeActive = homeRelatedPaths.some((p) =>
@@ -230,7 +208,7 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
                 height: "48px",
                 width: "48px",
                 objectFit: "contain",
-                filter: isDark ? "invert(1)" : "none",
+                filter: isDark ? "invert(1) hue-rotate(180deg) brightness(1.35)" : "none",
                 mixBlendMode: isDark ? "screen" : "normal",
               }}
             />
@@ -241,7 +219,7 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
               style={{
                 height: "52px",
                 objectFit: "contain",
-                filter: isDark ? "invert(1)" : "none",
+                filter: isDark ? "invert(1) hue-rotate(180deg) brightness(1.35)" : "none",
                 mixBlendMode: isDark ? "screen" : "normal",
               }}
             />
@@ -263,7 +241,7 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
             style={{
               fontSize: "12px",
               fontWeight: "800",
-              color: "#6366f1",
+              color: "var(--dark-accent, #6366f1)",
               letterSpacing: "1.5px",
               textTransform: "uppercase",
             }}
@@ -280,14 +258,14 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
             cursor: "pointer",
             padding: "4px",
             borderRadius: "6px",
-            color: "#4f46e5",
+            color: "var(--dark-accent, #4f46e5)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
             marginLeft: collapsed ? "auto" : "0",
             marginRight: collapsed ? "auto" : "0",
           }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = "#ede9fe")}
+          onMouseEnter={(e) => (e.currentTarget.style.background = "var(--dark-selected, #ede9fe)")}
           onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
         >
           <svg
@@ -340,7 +318,7 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
               lineHeight: "1.25",
               transition: "all 0.2s ease",
               justifyContent: collapsed ? "center" : "flex-start",
-              color: "#474554",
+              color: "var(--dark-copy, #474554)",
             }}
           >
             <span
@@ -397,7 +375,7 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
               style={{
                 fontSize: "12px",
                 fontWeight: "800",
-                color: "#6366f1",
+                color: "var(--dark-accent, #6366f1)",
                 letterSpacing: "1.5px",
                 textTransform: "uppercase",
               }}
@@ -450,17 +428,17 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
                     width: "100%",
                     minWidth: 0,
                     textAlign: "left",
-                    color: "#474554",
+                    color: "var(--dark-copy, #474554)",
                     fontSize: "13px",
                   }}
                   onMouseEnter={(e) =>
-                    (e.currentTarget.style.background = "#f4f0ff")
+                    (e.currentTarget.style.background = "var(--dark-selected, #f4f0ff)")
                   }
                   onMouseLeave={(e) =>
                     (e.currentTarget.style.background = "none")
                   }
                 >
-                  <span style={{ color: "#8c8a9e", flexShrink: 0 }}>
+                  <span style={{ color: "var(--dark-muted, #8c8a9e)", flexShrink: 0 }}>
                     {item.type === "course" ? (
                       <svg
                         width="13"
@@ -504,7 +482,7 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
 
       {/* Footer */}
       <div style={{ padding: "12px 8px", marginTop: "auto" }}>
-        <div style={{ borderTop: "1px solid #efedf4", margin: "0 8px 12px" }} />
+        <div style={{ borderTop: "1px solid var(--dark-border, #efedf4)", margin: "0 8px 12px" }} />
         <div
           style={{
             display: "flex",
@@ -513,116 +491,14 @@ function StudentSidebar({ history = [], onHistoryClick, onClearHistory, userProf
             gap: "8px",
           }}
         >
-          <div ref={userMenuRef} style={{ position: "relative" }}>
-            <button
-              type="button"
-              onClick={() => setShowUserMenu((v) => !v)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                padding: "4px",
-                borderRadius: "8px",
-                color: "#1a1926",
-              }}
-            >
-              <UserAvatar name={displayName} avatarUrl={displayAvatarUrl} size={28} />
-              {!collapsed && (
-                <span style={{ fontSize: "12px", fontWeight: "600" }}>
-                  {displayName}
-                </span>
-              )}
-            </button>
-
-            {showUserMenu && (
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: "calc(100% + 8px)",
-                  left: "0",
-                  width: "180px",
-                  background: "#ffffff",
-                  border: "1px solid #ece7f5",
-                  borderRadius: "14px",
-                  boxShadow: "0 18px 45px rgba(35,31,64,0.14)",
-                  padding: "8px",
-                  zIndex: 50,
-                }}
-              >
-                {[
-                  { label: "Profile", path: "/student/profile", icon: <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />, icon2: <circle cx="12" cy="7" r="4" /> },
-                  { label: "Settings", path: "/student/settings", icon: <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />, icon2: <circle cx="12" cy="12" r="3" /> },
-                ].map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    onClick={() => { setShowUserMenu(false); navigate(item.path); }}
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "10px",
-                      padding: "9px 12px",
-                      border: "none",
-                      borderRadius: "10px",
-                      background: "transparent",
-                      color: "#1a1926",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                      textAlign: "left",
-                    }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#f4f0ff")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      {item.icon}{item.icon2}
-                    </svg>
-                    {item.label}
-                  </button>
-                ))}
-                <div style={{ borderTop: "1px solid #f0edf8", margin: "4px 0" }} />
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  style={{
-                    width: "100%",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    padding: "9px 12px",
-                    border: "none",
-                    borderRadius: "10px",
-                    background: "transparent",
-                    color: "#dc2626",
-                    fontSize: "13px",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    textAlign: "left",
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = "#fff1f2")}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = "transparent")}
-                >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                    <polyline points="16 17 21 12 16 7" />
-                    <line x1="21" y1="12" x2="9" y2="12" />
-                  </svg>
-                  Logout
-                </button>
-              </div>
-            )}
-          </div>
+          <AccountMenu sidebar collapsed={collapsed} name={displayName} avatarUrl={displayAvatarUrl} />
           {!collapsed && (
             <button
               type="button"
               onClick={() => setShowUpgradeModal(true)}
               style={{
-                background: "#eef1f8",
-                color: "#5046e5",
+                background: "var(--dark-inset, #eef1f8)",
+                color: "var(--dark-accent, #5046e5)",
                 border: "none",
                 borderRadius: "12px",
                 padding: "6px 10px",

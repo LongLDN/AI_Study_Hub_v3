@@ -55,6 +55,8 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public MessageResponse register(RegisterRequest request) {
+        if (request.getCurrentSemesterId()!=null && request.getIntakeId()==null)
+            throw new BadRequestException("Choose an intake before choosing a semester.");
         Optional<User> existingOpt = userRepository.findByEmail(request.getEmail());
         User user;
         if (existingOpt.isPresent()) {
@@ -79,10 +81,21 @@ public class AuthServiceImpl implements AuthService {
             user = userRepository.save(user);
         }
 
-        // Give every newly registered user the default Basic subscription (idempotent),
-        // matching the Google sign-up flow. Without this, email/password users have no
-        // USER_SUBSCRIPTION row and fall back to hard-coded storage/quiz defaults.
-        insertBasicSubscription(user.getUserId());
+        if (request.getIntakeId() != null) {
+            userRepository.flush();
+            int updated = jdbcTemplate.update("""
+                UPDATE \"user\" u SET major_id=i.major_id, intake_id=i.intake_id, current_semester_id=?
+                FROM intake i
+                JOIN CURRICULUM c ON c.curriculum_id=i.curriculum_id AND c.status='PUBLISHED'
+                WHERE i.intake_id=? AND u.user_id=? AND u.role_id=?
+                  AND (CAST(? AS INT) IS NULL OR EXISTS (SELECT 1 FROM CURRICULUM_SUBJECT cs
+                    WHERE cs.curriculum_id=i.curriculum_id AND cs.semester_id=?))
+                """, request.getCurrentSemesterId(), request.getIntakeId(), user.getUserId(), User.ROLE_STUDENT_ID,
+                request.getCurrentSemesterId(), request.getCurrentSemesterId());
+            if (updated!=1) throw new BadRequestException("Choose an available intake or set it later in Profile.");
+        }
+
+        assignStarterPlan(user.getUserId());
 
         String shortCode = generateShortCode();
         String uuid = UUID.randomUUID().toString();
@@ -93,7 +106,6 @@ public class AuthServiceImpl implements AuthService {
                 .token(tokenValue)
                 .tokenType(TokenType.EMAIL_VERIFY)
                 .expiresAt(LocalDateTime.now().plusMinutes(emailVerificationMinutes))
-                .isUsed(false)
                 .build());
 
         try { emailService.sendVerificationEmail(user.getEmail(), user.getFullName(), tokenValue, shortCode); }
@@ -111,21 +123,18 @@ public class AuthServiceImpl implements AuthService {
         AuthToken authToken;
         if (token.matches("\\d{6}")) {
             // User nhập mã 6 số từ email → tìm record có token bắt đầu bằng SHORTCODE-
-            authToken = authTokenRepository.findFirstByTokenStartingWithAndTokenTypeAndIsUsedFalse(
-                    token + "-", TokenType.EMAIL_VERIFY)
+            authToken = authTokenRepository.findFirstByTokenStartingWithAndTokenTypeAndExpiresAtAfter(
+                    token + "-", TokenType.EMAIL_VERIFY, LocalDateTime.now())
                     .orElseThrow(() -> new BadRequestException("Invalid verification code"));
         } else {
             authToken = authTokenRepository.findByToken(token)
                     .orElseThrow(() -> new BadRequestException("Invalid token"));
-            if (authToken.getIsUsed()) throw new BadRequestException("Token already used");
             if (authToken.getTokenType() != TokenType.EMAIL_VERIFY) throw new BadRequestException("Invalid token type");
         }
         
         if (authToken.getExpiresAt().isBefore(LocalDateTime.now())) throw new TokenExpiredException("Token expired");
 
-        authToken.setIsUsed(true);
-        authToken.setUsedAt(LocalDateTime.now());
-        authTokenRepository.save(authToken);
+        authTokenRepository.delete(authToken);
 
         User user = authToken.getUser();
         user.setIsVerified(true);
@@ -151,21 +160,17 @@ public class AuthServiceImpl implements AuthService {
         String planName = resolvePlanName(user.getUserId());
         String jwt = jwtTokenProvider.generateToken(user, user.getUserId());
 
-        // Lưu login session vào TOKEN table
+        // Keep device metadata for Settings without persisting the bearer JWT.
         try {
-            String ip = extractIp(httpRequest);
-            String device = extractDevice(httpRequest);
-            authTokenRepository.save(AuthToken.builder()
-                    .user(user)
-                    .token(jwt)
-                    .tokenType(TokenType.LOGIN_SESSION)
-                    .expiresAt(LocalDateTime.now().plus(Duration.ofMillis(jwtExpirationMs)))
-                    .isUsed(false)
-                    .deviceInfo(device)
-                    .ipAddress(ip)
-                    .lastUsedAt(LocalDateTime.now())
-                    .build());
-        } catch (Exception ignored) {}
+            LocalDateTime now = LocalDateTime.now();
+            jdbcTemplate.update("""
+                INSERT INTO login_session(user_id, device_info, ip_address, created_at, last_used_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """, user.getUserId(), extractDevice(httpRequest), extractIp(httpRequest),
+                now, now, now.plus(Duration.ofMillis(jwtExpirationMs)));
+        } catch (org.springframework.dao.DataAccessException ex) {
+            log.warn("Could not record login device for user {}", user.getUserId());
+        }
 
         // Cập nhật login streak
         int streakDays = updateLoginStreak(user.getUserId());
@@ -194,7 +199,7 @@ public class AuthServiceImpl implements AuthService {
                     .user(user).token(tokenValue)
                     .tokenType(TokenType.PASSWORD_RESET)
                     .expiresAt(LocalDateTime.now().plusMinutes(passwordResetMinutes))
-                    .isUsed(false).build());
+                    .build());
             try { emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), tokenValue); }
             catch (Exception ignored) {}
         });
@@ -208,8 +213,7 @@ public class AuthServiceImpl implements AuthService {
         User user = authToken.getUser();
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
-        authToken.setIsUsed(true);
-        authTokenRepository.save(authToken);
+        authTokenRepository.delete(authToken);
         return MessageResponse.ok("Password reset successfully.");
     }
 
@@ -272,9 +276,8 @@ public class AuthServiceImpl implements AuthService {
         user.setLastLogin(LocalDateTime.now());
         user = userRepository.save(user);
 
-        // Insert Basic subscription cho user Google mới
         if (isNewUser) {
-            insertBasicSubscription(user.getUserId());
+            assignStarterPlan(user.getUserId());
         }
 
         String roleName = resolveRoleName(user.getRoleId());
@@ -310,32 +313,35 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    // ── Insert Basic Subscription ─────────────────────────────────────────────
-
-    private void insertBasicSubscription(Integer userId) {
-        try {
-            // Idempotent: only create the default Basic subscription if the user has none yet,
-            // so it is safe to call from both email/password registration and Google sign-up.
-            jdbcTemplate.update("""
-                    INSERT INTO dbo.USER_SUBSCRIPTION (user_id, plan_id, version_id, start_date, end_date, status, renewal_policy)
-                    SELECT ?, sp.plan_id, pv.version_id,
-                           CAST(GETDATE() AS DATE),
-                           DATEADD(month, pv.duration_month, CAST(GETDATE() AS DATE)),
-                           'Active', 'KEEP_VERSION'
-                    FROM dbo.SUBSCRIPTION_PLAN sp
-                    JOIN dbo.SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=sp.plan_id AND pv.is_active=1
-                    WHERE UPPER(sp.plan_name) = 'BASIC'
-                      AND NOT EXISTS (SELECT 1 FROM dbo.USER_SUBSCRIPTION us WHERE us.user_id = ?)
-                    """, userId, userId);
-        } catch (Exception e) {
-            log.error("Failed to insert Basic subscription for user {}: {}", userId, e.getMessage());
+    private void assignStarterPlan(Integer userId) {
+        // end_date is required. The date 9999-12-31 represents lifetime access.
+        int assigned = jdbcTemplate.update("""
+                INSERT INTO USER_SUBSCRIPTION
+                    (user_id, plan_id, version_id, start_date, end_date, status, renewal_policy)
+                SELECT ?, cfg.plan_id, pv.version_id, CAST(LOCALTIMESTAMP AS DATE),
+                       '99991231', 'Active', 'KEEP_VERSION'
+                FROM SIGNUP_PLAN cfg
+                JOIN SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=cfg.plan_id
+                WHERE pv.is_active = TRUE AND pv.price=0
+                  AND NOT EXISTS (SELECT 1 FROM USER_SUBSCRIPTION WHERE user_id=?)
+                ORDER BY pv.version_no DESC LIMIT 1
+                """, userId, userId);
+        if (assigned == 0 && !Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                "SELECT CAST(CASE WHEN EXISTS (SELECT 1 FROM USER_SUBSCRIPTION WHERE user_id=?) THEN 1 ELSE 0 END AS BOOLEAN)",
+                Boolean.class, userId))) {
+            throw new IllegalStateException("No active free starter plan configured.");
         }
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay = 300000)
+    public void purgeExpiredCredentials() {
+        jdbcTemplate.update("DELETE FROM verify WHERE expires_at <= ?", LocalDateTime.now());
+        jdbcTemplate.update("DELETE FROM login_session WHERE expires_at <= ?", LocalDateTime.now());
     }
 
     private AuthToken getToken(String tokenValue, TokenType expectedType) {
         AuthToken t = authTokenRepository.findByToken(tokenValue)
                 .orElseThrow(() -> new BadRequestException("Invalid token"));
-        if (t.getIsUsed()) throw new BadRequestException("Token already used");
         if (t.getExpiresAt().isBefore(LocalDateTime.now())) throw new TokenExpiredException("Token expired");
         if (t.getTokenType() != expectedType) throw new BadRequestException("Invalid token type");
         return t;
@@ -344,9 +350,9 @@ public class AuthServiceImpl implements AuthService {
     private String resolveRoleName(Integer roleId) {
         if (roleId == null) return "STUDENT";
         String roleName = jdbcTemplate.queryForObject("""
-                SELECT TOP 1 role_name
-                FROM dbo.ROLE
-                WHERE role_id = ?
+                SELECT role_name
+                FROM ROLE
+                WHERE role_id = ? LIMIT 1
                 """, String.class, roleId);
         String normalized = roleName == null ? "STUDENT" : roleName.trim().toUpperCase();
         if (normalized.startsWith("ROLE_")) normalized = normalized.substring(5);
@@ -356,11 +362,11 @@ public class AuthServiceImpl implements AuthService {
     private String resolvePlanName(Integer userId) {
         String planName = jdbcTemplate.queryForObject("""
                 WITH latest_subscription AS (
-                    SELECT TOP 1 sp.plan_name
-                    FROM dbo.USER_SUBSCRIPTION us
-                    JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+                    SELECT sp.plan_name
+                    FROM USER_SUBSCRIPTION us
+                    JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
                     WHERE us.user_id = ?
-                    ORDER BY us.end_date DESC, us.subscription_id DESC
+                    ORDER BY us.end_date DESC, us.subscription_id DESC LIMIT 1
                 )
                 SELECT COALESCE((SELECT plan_name FROM latest_subscription), 'Basic')
                 """, String.class, userId);
@@ -382,17 +388,14 @@ public class AuthServiceImpl implements AuthService {
 
     private Integer resolveStudentRoleId() {
         jdbcTemplate.update("""
-                IF NOT EXISTS (
-                    SELECT 1 FROM dbo.ROLE WHERE UPPER(role_name) = 'STUDENT'
-                )
-                INSERT INTO dbo.ROLE (role_name, description, created_at)
-                VALUES ('STUDENT', 'Default student role', GETDATE())
+                INSERT INTO role(role_name,description,created_at)
+                SELECT 'Student','Default student role',LOCALTIMESTAMP WHERE NOT EXISTS (SELECT FROM role WHERE upper(role_name)='STUDENT') ON CONFLICT DO NOTHING
                 """);
 
         return jdbcTemplate.queryForObject("""
-                SELECT TOP 1 role_id
-                FROM dbo.ROLE
-                WHERE UPPER(role_name) = 'STUDENT'
+                SELECT role_id
+                FROM ROLE
+                WHERE UPPER(role_name) = 'STUDENT' LIMIT 1
                 """, Integer.class);
     }
 
@@ -406,16 +409,16 @@ public class AuthServiceImpl implements AuthService {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                     SELECT streak_id, current_streak, longest_streak,
                            last_study_date, streak_start_date, total_study_days
-                    FROM dbo.STUDY_STREAK
+                    FROM STUDY_STREAK
                     WHERE user_id = ?
                     """, userId);
 
             if (rows.isEmpty()) {
                 jdbcTemplate.update("""
-                        INSERT INTO dbo.STUDY_STREAK
+                        INSERT INTO STUDY_STREAK
                             (user_id, current_streak, longest_streak, last_study_date,
                              streak_start_date, total_study_days, status, created_at)
-                        VALUES (?, 1, 1, ?, ?, 1, 'Active', GETDATE())
+                        VALUES (?, 1, 1, ?, ?, 1, 'Active', LOCALTIMESTAMP)
                         """, userId, today, today);
                 return 1;
             }
@@ -445,13 +448,13 @@ public class AuthServiceImpl implements AuthService {
             int newTotalDays = totalStudyDays + 1;
 
             jdbcTemplate.update("""
-                    UPDATE dbo.STUDY_STREAK
+                    UPDATE STUDY_STREAK
                     SET current_streak    = ?,
                         longest_streak    = ?,
                         last_study_date   = ?,
                         streak_start_date = ?,
                         total_study_days  = ?,
-                        updated_at        = GETDATE()
+                        updated_at        = LOCALTIMESTAMP
                     WHERE streak_id = ?
                     """,
                     newStreak, newLongest, today, newStartDate, newTotalDays, streakId);

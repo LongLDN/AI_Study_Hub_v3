@@ -13,6 +13,17 @@ function StudentLayout() {
   const { pathname } = useLocation();
   const { history, addToHistory, clearHistory } = useHistory();
   const sidebar = useSidebar();
+  const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 680px)").matches);
+  useEffect(() => {
+    const query = matchMedia("(max-width: 680px)");
+    const resize = () => setNarrow(query.matches);
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
+  const [expanded, setExpanded] = useState(false);
+  const navigation = narrow && pathname.startsWith("/student/ai-tutor")
+    ? { ...sidebar, collapsed: !expanded, toggle: () => setExpanded(value => !value) }
+    : sidebar;
 
   // Bộ lọc xem của trang Home, không phải ngành thật trong DB: Home đổi nó qua
   // setSelectedMajorId nên chọn "All Majors" chỉ mở rộng danh sách đang xem.
@@ -82,12 +93,12 @@ function StudentLayout() {
   }
 
   return (
-    <SidebarContext.Provider value={sidebar}>
+    <SidebarContext.Provider value={navigation}>
       <HistoryContext.Provider value={{ addToHistory }}>
         <div
           className="min-h-screen grid bg-slate-50 dark:bg-slate-950 transition-colors duration-300"
           style={{
-            gridTemplateColumns: sidebar.collapsed ? "60px 1fr" : "234px 1fr",
+            gridTemplateColumns: navigation.collapsed ? "60px 1fr" : "234px 1fr",
           }}
         >
           <div
@@ -107,7 +118,7 @@ function StudentLayout() {
               onFileClick={handleFileClick}
               userProfile={userProfile}
             />
-            <main className="p-0 bg-slate-50 dark:bg-slate-950 flex-1 flex flex-col transition-colors">
+            <main className="student-main p-0 bg-slate-50 dark:bg-slate-950 flex-1 flex flex-col transition-colors">
               <ErrorBoundary resetKey={pathname}>
                 <Outlet context={{ selectedMajorId, setSelectedMajorId, userProfile }} />
               </ErrorBoundary>

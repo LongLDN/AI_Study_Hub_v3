@@ -96,9 +96,9 @@ export const userService = {
   // Settings
   getSettings: (userId) => request(`/users/${userId}/settings`),
   // Major
-  updateMyMajor: (majorId) =>
+  updateMyMajor: (majorId, intakeId, currentSemesterId) =>
     request("/users/me/major", {
       method: "PUT",
-      body: JSON.stringify({ majorId }),
+      body: JSON.stringify({ majorId, intakeId, currentSemesterId }),
     }),
 };

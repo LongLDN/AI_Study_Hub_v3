@@ -134,7 +134,7 @@ export default function ResetSuccessPage() {
                     width: "52px",
                     height: "52px",
                     borderRadius: "50%",
-                    background: "#fff",
+                    background: "var(--color-surface)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -147,9 +147,9 @@ export default function ResetSuccessPage() {
 
             <h1
               style={{
-                fontSize: "32px",
+                fontSize: "25px",
                 fontWeight: "900",
-                color: "#1a1637",
+                color: "var(--dark-title, #1a1637)",
                 margin: "0 0 14px",
                 letterSpacing: "-0.5px",
               }}
@@ -158,8 +158,8 @@ export default function ResetSuccessPage() {
             </h1>
             <p
               style={{
-                fontSize: "15px",
-                color: "#524f63",
+                fontSize: "13px",
+                color: "var(--dark-copy, #524f63)",
                 margin: "0 0 32px",
                 lineHeight: "1.6",
               }}
@@ -177,7 +177,7 @@ export default function ResetSuccessPage() {
                 background:
                   "linear-gradient(135deg, #6352e5 0%, #4c45e5 60%, #8c84f0 100%)",
                 color: "#fff",
-                fontSize: "16px",
+                fontSize: "14px",
                 fontWeight: "700",
                 textDecoration: "none",
                 display: "flex",
@@ -204,18 +204,18 @@ export default function ResetSuccessPage() {
             <div
               style={{
                 height: "1px",
-                background: "#e8e4f5",
+                background: "var(--dark-border, #e8e4f5)",
                 margin: "28px 0 20px",
               }}
             />
 
-            <p style={{ fontSize: "14px", color: "#6b6880", margin: 0 }}>
+            <p style={{ fontSize: "12.5px", color: "var(--dark-muted, #6b6880)", margin: 0 }}>
               Need help ?{" "}
               {/* TODO: nối route Contact Support khi đã có trang */}
               <Link
                 to="#"
                 style={{
-                  color: "#5046e5",
+                  color: "var(--dark-accent, #5046e5)",
                   fontWeight: "700",
                   textDecoration: "none",
                 }}

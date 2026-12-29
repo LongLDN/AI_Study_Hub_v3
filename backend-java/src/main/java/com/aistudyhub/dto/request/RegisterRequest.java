@@ -3,6 +3,8 @@ import jakarta.validation.constraints.*;
 import lombok.Data;
 @Data
 public class RegisterRequest {
+    @Positive Integer intakeId;
+    @Positive Integer currentSemesterId;
     @NotBlank String fullName;
     @NotBlank @Email String email;
     @NotBlank @Size(min = 8) String password;

@@ -20,10 +20,10 @@ async function request(path, options = {}) {
 }
 
 export const authService = {
-  register: ({ email, password, fullName }) =>
+  register: ({ email, password, fullName, intakeId, currentSemesterId }) =>
     request("/register", {
       method: "POST",
-      body: JSON.stringify({ email, password, fullName }),
+      body: JSON.stringify({ email, password, fullName, intakeId, currentSemesterId }),
     }),
 
   verifyEmail: (token) =>

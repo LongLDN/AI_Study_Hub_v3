@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useTheme } from "../../context/ThemeContext";
 import { userService } from "../../services/userService";
 import { formatStorageMb } from "../../utils/formatStorage";
 import PageHeader from "../../components/common/PageHeader";
@@ -153,7 +154,7 @@ function DeleteAccountModal({ userId, onClose }) {
             </div>
             <h3 className="text-lg font-black text-gray-900">Delete Account</h3>
           </div>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
+          <button aria-label="Close" title="Close" onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -185,7 +186,7 @@ function DeleteAccountModal({ userId, onClose }) {
         </div>
         <div className="flex justify-end gap-3 px-6 py-5">
           <button onClick={onClose} className="px-4 py-2.5 text-sm font-bold text-gray-600 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors">Cancel</button>
-          {error && <p className="text-sm text-red-500 font-medium px-6 pb-2">{error}</p>}
+          {error && <p className="error-message px-6 pb-2">{error}</p>}
           <button onClick={handleDelete} disabled={!canDelete || deleting}
             className="px-6 py-2.5 text-sm font-bold text-white bg-red-600 hover:bg-red-700 rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
             {deleting ? "Deleting..." : "Delete Account"}
@@ -200,7 +201,7 @@ function DeleteAccountModal({ userId, onClose }) {
 function PreferencesTab({ userId }) {
   const [language, setLanguage] = useState("en");
   const [timezone, setTimezone] = useState("Asia/Ho_Chi_Minh");
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("pref_dark_mode") === "true");
+  const { theme, setTheme } = useTheme();
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -214,7 +215,6 @@ function PreferencesTab({ userId }) {
   }, [userId]);
 
   async function save() {
-    localStorage.setItem("pref_dark_mode", darkMode);
     await userService.updateSettings(userId, { language, timezone });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -251,7 +251,7 @@ function PreferencesTab({ userId }) {
       icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>,
       label: "Dark Mode", desc: "Switch between light and dark theme",
       control: (
-        <select value={darkMode ? "dark" : "light"} onChange={(e) => setDarkMode(e.target.value === "dark")}
+        <select value={theme} onChange={(e) => setTheme(e.target.value)}
           className="w-52 px-4 py-2 text-sm text-gray-700 bg-white border border-gray-200 rounded-xl outline-none focus:border-indigo-400 transition-colors appearance-none cursor-pointer">
           <option value="light">Light</option>
           <option value="dark">Dark</option>
@@ -379,7 +379,7 @@ function ChangePasswordModal({ userId, onClose }) {
       <div className="bg-white rounded-2xl w-full max-w-md mx-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="px-6 pt-6 pb-4 border-b border-gray-100 flex items-center justify-between">
           <h3 className="text-lg font-black text-gray-900">Change Password</h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
+          <button aria-label="Close" title="Close" onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -400,7 +400,7 @@ function ChangePasswordModal({ userId, onClose }) {
             <input type="password" value={form.confirmPassword} onChange={(e) => setForm((f) => ({ ...f, confirmPassword: e.target.value }))}
               placeholder="••••••••" className="w-full px-4 py-2.5 text-sm border border-gray-200 rounded-xl outline-none focus:border-indigo-400 transition-colors" />
           </Field>
-          {error && <p className="text-sm text-red-500 font-medium">{error}</p>}
+          {error && <p className="error-message">{error}</p>}
           {success && <p className="text-sm text-green-600 font-medium">{success}</p>}
           <button type="submit" disabled={saving || !form.currentPassword || !form.newPassword}
             className="w-full py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors disabled:opacity-60">
@@ -643,7 +643,7 @@ function BillingTab({ userId }) {
   }
 
   const planName = subscription?.planName || "Basic";
-  const isBasic = planName === "Basic";
+  const isBasic = subscription?.lifetime || planName.toUpperCase() === "BASIC";
   const isCancelled = subscription?.status === "Cancelled";
   const versionLabel = subscription?.versionNo ? `v${subscription.versionNo}` : "";
 
@@ -854,7 +854,7 @@ function ReportTab({ userId }) {
             </Field>
           </div>
 
-          {error && <p className="text-sm text-red-500 font-medium">{error}</p>}
+          {error && <p className="error-message">{error}</p>}
 
           <button type="submit" disabled={submitting}
             className="w-full py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors disabled:opacity-60 flex items-center justify-center gap-2">

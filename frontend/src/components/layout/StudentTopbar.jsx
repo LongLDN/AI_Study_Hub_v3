@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+
 import TopbarSearchDropdown from "../common/TopbarSearchDropdown";
 import NotificationPanel from "../common/NotificationPanel";
 import useUnreadNotifications from "../../hooks/useUnreadNotifications";
 import { userService } from "../../services/userService";
 import { documentApi, semesterApi } from "../../services/libraryApi";
 import { getDefaultAiUserId } from "../../services/aiChatService";
-import UserAvatar from "../common/UserAvatar";
+import AccountMenu from "./AccountMenu";
 import { useTheme } from "../../context/ThemeContext";
 
 function normalizePlan(plan) {
@@ -48,7 +48,7 @@ const SearchWrapper = ({ children }) => (
       style={{
         position: "absolute",
         left: "20px",
-        color: "#8c8a9e",
+        color: "var(--dark-muted, #8c8a9e)",
         pointerEvents: "none",
       }}
       xmlns="http://www.w3.org/2000/svg"
@@ -196,8 +196,8 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
               padding: "12px 20px 12px 48px",
               border: "none",
               borderRadius: "9999px",
-              backgroundColor: "#f1f3f9",
-              color: "#1a1926",
+              backgroundColor: "var(--dark-inset, #f1f3f9)",
+              color: "var(--dark-title, #1a1926)",
               fontSize: "13px",
               outline: "none",
               transition: "all 0.2s ease",
@@ -207,7 +207,7 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
 
         <div className="flex items-center gap-6">
           <NotificationButton />
-          <ProfileSection name="Admin" role="Super Admin" />
+          <AccountMenu admin name="Admin" role="Super Admin" />
         </div>
       </header>
     );
@@ -226,8 +226,8 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
             padding: "12px 20px 12px 48px",
             border: "none",
             borderRadius: "9999px",
-            backgroundColor: "#f1f3f9",
-            color: "#1a1926",
+            backgroundColor: "var(--dark-inset, #f1f3f9)",
+            color: "var(--dark-title, #1a1926)",
             fontSize: "13px",
             outline: "none",
             transition: "all 0.2s ease",
@@ -251,13 +251,13 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
             display: "flex",
             alignItems: "center",
             gap: "8px",
-            background: "linear-gradient(135deg, #fff3e0 0%, #ffe0b2 100%)",
+            background: "linear-gradient(135deg, var(--dark-warning-bg, #fff3e0) 0%, var(--dark-warning-bg, #ffe0b2) 100%)",
             border: "1px solid rgba(251, 140, 0, 0.3)",
-            color: "#e65100",
+            color: "var(--dark-warning, #e65100)",
             padding: "6px 14px",
             borderRadius: "24px",
             fontWeight: "800",
-            fontSize: "15px",
+            fontSize: "13px",
             cursor: "pointer",
             boxShadow: "0 4px 12px rgba(251, 140, 0, 0.15)",
             whiteSpace: "nowrap",
@@ -270,7 +270,7 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
             style={{
               animation: "fire-flicker 1.2s infinite alternate ease-in-out",
               transformOrigin: "bottom center",
-              color: "#ea580c",
+              color: "var(--dark-warning, #ea580c)",
               filter: "drop-shadow(0 0 3px rgba(234,88,12,0.6))",
             }}
             xmlns="http://www.w3.org/2000/svg"
@@ -285,7 +285,7 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
           >
             <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
           </svg>
-          {currentUser.streakDays} Days
+          {currentUser.streakDays} {currentUser.streakDays === 1 ? "Day" : "Days"}
         </div>
 
         <ThemeToggleButton />
@@ -312,7 +312,7 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
               height="20"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#474554"
+              stroke="var(--dark-copy, #474554)"
               strokeWidth="1.75"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -346,7 +346,7 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
 
         {/* Profile lấy từ API là nguồn đúng nhất; localStorage chỉ dùng để không
             nhấp nháy trong lúc request chưa về. */}
-        <ProfileSection
+        <AccountMenu
           name={userProfile?.fullName || currentUser.name}
           role={currentUser.role}
           avatarUrl={userProfile ? userProfile.avatarUrl : currentUser.avatarUrl}
@@ -396,108 +396,6 @@ function NotificationButton() {
   );
 }
 
-function ProfileSection({ name, role, avatarUrl }) {
-  const [showMenu, setShowMenu] = useState(false);
-  const profileRef = useRef(null);
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    function handleClickOutside(event) {
-      if (profileRef.current && !profileRef.current.contains(event.target)) {
-        setShowMenu(false);
-      }
-    }
-
-    if (showMenu) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [showMenu]);
-
-  const handleLogout = () => {
-    localStorage.removeItem("user");
-    localStorage.removeItem("token");
-    localStorage.removeItem("rememberMe");
-    sessionStorage.clear();
-    setShowMenu(false);
-    navigate("/login", { replace: true });
-  };
-
-  return (
-    <div ref={profileRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setShowMenu((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={showMenu}
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "12px",
-          padding: "4px 12px 4px 4px",
-          border: "none",
-          borderRadius: "999px",
-          background: showMenu ? "#f7f5ff" : "transparent",
-          cursor: "pointer",
-          transition: "background 0.18s ease",
-        }}
-      >
-        <UserAvatar name={name} avatarUrl={avatarUrl} size={36} fontSize={13} />
-        <div className="flex flex-col leading-snug text-left">
-          <span className="text-[13px] font-bold text-[#1a1926]">{name}</span>
-          <span className="text-[11px] font-medium text-[#8c8a9e]">{role}</span>
-        </div>
-      </button>
-
-      {showMenu && (
-        <div
-          role="menu"
-          style={{
-            position: "absolute",
-            top: "calc(100% + 10px)",
-            right: 0,
-            width: "184px",
-            padding: "8px",
-            background: "#ffffff",
-            border: "1px solid #ece7f5",
-            borderRadius: "14px",
-            boxShadow: "0 18px 45px rgba(35, 31, 64, 0.14)",
-            zIndex: 40,
-          }}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={handleLogout}
-            style={{
-              width: "100%",
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              padding: "10px 12px",
-              border: "none",
-              borderRadius: "10px",
-              background: "transparent",
-              color: "#dc2626",
-              fontSize: "13px",
-              fontWeight: 700,
-              cursor: "pointer",
-              textAlign: "left",
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M16 17l5-5-5-5M21 12H9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Logout
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function ThemeToggleButton() {
   const { isDark, toggleTheme } = useTheme();
   return (
@@ -531,7 +429,7 @@ function ThemeToggleButton() {
           <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
         </svg>
       ) : (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#474554" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--dark-copy, #474554)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
         </svg>
       )}

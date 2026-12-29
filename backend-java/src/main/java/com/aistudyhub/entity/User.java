@@ -10,7 +10,7 @@ import java.util.Collection;
 import java.util.List;
 
 @Entity
-@Table(name = "[USER]")
+@Table(name = "\"user\"")
 @Data @Builder @NoArgsConstructor @AllArgsConstructor
 public class User implements UserDetails {
     public static final int ROLE_STUDENT_ID = 1;

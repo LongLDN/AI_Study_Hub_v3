@@ -131,7 +131,7 @@ export default function EditProfileModal({ profile, userId, onClose, onSaved }) 
       <div className="bg-white rounded-2xl w-full max-w-md mx-4 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-gray-100">
           <h3 className="text-lg font-black text-gray-900">Edit Profile</h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
+          <button aria-label="Close" title="Close" onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
             </svg>
@@ -185,7 +185,7 @@ export default function EditProfileModal({ profile, userId, onClose, onSaved }) 
             />
           </Field>
 
-          {error && <p className="text-sm text-red-500 font-medium">{error}</p>}
+          {error && <p className="error-message">{error}</p>}
         </div>
 
         <div className="flex justify-end gap-3 px-6 pb-6">
