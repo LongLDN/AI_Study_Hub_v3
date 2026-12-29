@@ -24,7 +24,6 @@ export default function Navbar() {
         position: "sticky",
         top: 0,
         zIndex: 50,
-        display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
         padding: "0 48px",
@@ -61,7 +60,7 @@ export default function Navbar() {
           position: "relative",
           display: "flex",
           alignItems: "center",
-          gap: "12px",
+          gap: "6px",
         }}
       >
         {NAV_LINKS.map(({ label, path }) => {
@@ -84,7 +83,7 @@ export default function Navbar() {
                 borderRadius: "10px",
                 cursor: "pointer",
                 fontSize: "13px",
-                fontWeight: isActive ? "700" : "500",
+                fontWeight: "700",
                 color: isDark
                   ? isActive || isHovered
                     ? "#818cf8"

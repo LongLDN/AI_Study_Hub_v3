@@ -184,6 +184,14 @@ html.dark input:-webkit-autofill {
 }
 
 /* Keep the public navigation and footer usable at narrow widths. */
+@media (min-width: 901px) {
+  .public-nav {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .public-nav > a { justify-self: start; }
+  .public-actions { justify-self: end; }
+}
 @media (max-width: 1000px) {
   .public-nav { padding: 0 20px !important; }
   .public-nav > div:first-of-type { gap: 0 !important; }
@@ -193,8 +201,9 @@ html.dark input:-webkit-autofill {
   .public-actions button span { display: none; }
   .public-nav > a img { height: 40px !important; }
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .public-nav {
+    display: flex;
     flex-wrap: wrap;
     height: auto !important;
     row-gap: 6px;
@@ -206,6 +215,8 @@ html.dark input:-webkit-autofill {
   .public-nav > a img { height: 32px !important; }
   .public-nav > a { min-width: 0; }
   .public-actions { gap: 4px !important; }
+}
+@media (max-width: 760px) {
   .features-page footer { padding: 40px 24px 24px !important; }
   .features-page footer > div:first-child { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 26px !important; }
   .features-page footer > div:last-child { flex-wrap: wrap; gap: 14px; }

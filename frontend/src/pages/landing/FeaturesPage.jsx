@@ -2,8 +2,7 @@ import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import {
-  Maximize2,
-  X,
+  Play,
   Sparkles,
   Lock,
   CloudUpload,
@@ -21,8 +20,6 @@ import Navbar from "../../components/landing/Navbar";
 import Footer from "../../components/landing/Footer";
 import { useTheme } from "../../context/ThemeContext";
 
-import homeDark from "../../assets/landing/student-home-dark.jpg";
-import homeLight from "../../assets/landing/student-home-light.jpg";
 import "../../styles/landing.css";
 
 // ── Shared Animation Variants ──
@@ -102,52 +99,11 @@ function followPointer(event) {
   card.style.setProperty("--spot-y", (event.clientY - rect.top) + "px");
 }
 
-function DashboardPreview({ isDark, dialog }) {
-  const source = isDark ? homeDark : homeLight;
-  const description = "FStudy student home with courses, file counts and recent documents organized by semester";
-  return (
-    <>
-      <motion.div
-        initial={{ opacity: 0, y: 42 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: true, amount: 0.08 }}
-        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-        className="dashboard-stage"
-      >
-        <button
-          type="button"
-          aria-label="Enlarge student dashboard"
-          aria-haspopup="dialog"
-          className="dashboard-preview"
-          onPointerMove={followPointer}
-          onClick={() => dialog.current.showModal()}
-        >
-          <img src={source} alt={description} width="1264" height="634" />
-          <span className="preview-expand"><Maximize2 size={18} /></span>
-        </button>
-      </motion.div>
-      <dialog
-        ref={dialog}
-        className="dashboard-dialog"
-        aria-label="Student dashboard preview"
-        onClick={event => {
-          if (event.target === event.currentTarget) dialog.current.close();
-        }}
-      >
-        <button type="button" aria-label="Close preview" onClick={() => dialog.current.close()}>
-          <X size={20} />
-        </button>
-        <img src={source} alt={description} width="1264" height="634" />
-      </dialog>
-    </>
-  );
-}
-
 function Hero({ isDark }) {
-  const dialog = useRef(null);
+  const video = useRef(null);
   const reduceMotion = useReducedMotion();
   return (
-    <section className="relative pt-12 md:pt-16 pb-14 px-5 lg:px-8 overflow-hidden isolate">
+    <section className="relative pt-12 md:pt-16 pb-6 px-5 lg:px-8 overflow-hidden isolate">
       {/* Background glowing orbs */}
       <div className={`absolute top-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full blur-[120px] -z-10 ${
         isDark ? "bg-indigo-600/30" : "bg-indigo-400/25"
@@ -228,20 +184,37 @@ function Hero({ isDark }) {
             </Link>
             <button
               type="button"
-              aria-haspopup="dialog"
-              onClick={() => dialog.current.showModal()}
+              aria-controls="product-demo"
+              onClick={() => {
+                video.current.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "center" });
+                video.current.play().catch(() => video.current.focus());
+              }}
               className={`w-full sm:w-auto px-7 py-3.5 rounded-2xl font-bold text-base transition-all hover:-translate-y-1 backdrop-blur-md ${
                 isDark
                   ? "bg-slate-800/50 text-white border-2 border-slate-700 hover:border-indigo-500/50 hover:bg-slate-800"
                   : "bg-white text-slate-800 border-2 border-slate-200 hover:border-indigo-400 hover:bg-slate-50 shadow-md"
               }`}
             >
-              <Maximize2 size={16} className="mr-2 inline-block" />Preview dashboard
+              <Play size={16} className="mr-2 inline-block" />Watch demo
             </button>
           </motion.div>
         </motion.div>
 
-        <DashboardPreview isDark={isDark} dialog={dialog} />
+        <div className="dashboard-stage">
+          <video
+            ref={video}
+            id="product-demo"
+            className="dashboard-preview"
+            aria-label="FStudy product demo"
+            controls
+            playsInline
+            preload="none"
+            poster="/demo/cover.jpg?v=2"
+            src="/demo/fstudy.mp4?v=3"
+            width="1920"
+            height="1080"
+          />
+        </div>
       </div>
     </section>
   );
@@ -307,14 +280,14 @@ function FeatureCard({ icon: Icon, title, description, tags, delay = 0, classNam
 // ── Features Section (Theme Responsive) ──
 function Features({ isDark }) {
   return (
-    <section className={`py-24 px-6 lg:px-8 ${isDark ? "bg-slate-950" : "bg-slate-50/70"}`}>
+    <section className={`py-10 md:py-14 px-6 lg:px-8 ${isDark ? "bg-slate-950" : "bg-slate-50/70"}`}>
       <div className="max-w-7xl mx-auto relative isolate">
         {/* Glow */}
         <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full blur-[120px] -z-10 pointer-events-none ${
           isDark ? "bg-indigo-900/20" : "bg-indigo-200/30"
         }`} />
 
-        <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeInUp} className="text-center mb-20">
+        <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeInUp} className="text-center mb-10">
           <h2 className={`text-4xl md:text-5xl font-extrabold mb-6 tracking-tight ${
             isDark ? "text-white" : "text-slate-900"
           }`}>
@@ -325,7 +298,7 @@ function Features({ isDark }) {
           </p>
         </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-6 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-4">
           <FeatureCard
             icon={MessageSquare}
             title="AI Chatbot Integration"
@@ -362,7 +335,7 @@ function Features({ isDark }) {
           />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
           <FeatureCard
             icon={BookOpen}
             title="Document Management"
@@ -394,7 +367,7 @@ function Features({ isDark }) {
 function CTABanner({ isDark }) {
   const reduceMotion = useReducedMotion();
   return (
-    <section className={`py-24 px-6 lg:px-8 ${isDark ? "bg-slate-950" : "bg-slate-50"}`}>
+    <section className={`py-10 md:py-14 px-6 lg:px-8 ${isDark ? "bg-slate-950" : "bg-slate-50"}`}>
       <div className="max-w-6xl mx-auto">
         <motion.div
           initial="hidden"
@@ -459,7 +432,7 @@ export default function FeaturesPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className={`features-page min-h-screen font-sans selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors duration-300 ${
+      <div className={`features-page min-h-screen selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors duration-300 ${
         isDark ? "bg-slate-950 text-slate-100" : "bg-slate-50 text-slate-800"
       }`}>
         <Navbar />
