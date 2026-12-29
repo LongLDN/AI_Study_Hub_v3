@@ -8,7 +8,7 @@ class DocumentSummarizeRequest(BaseModel):
     text: Optional[str] = Field(default=None, examples=["Paste extracted document text here."])
     file_path: Optional[str] = Field(default=None, examples=["uploads/software_requirements.txt"])
     max_chunks: Optional[int] = Field(default=None, ge=1, le=200)
-    custom_prompt: Optional[str] = Field(default=None, description="Dynamic summarization prompt from DB")
+    custom_prompt: str = Field(min_length=1, description="Dynamic summarization prompt from DB")
 
 
 class DocumentSummarizeResponse(BaseModel):
@@ -21,6 +21,7 @@ class DocumentSummarizeResponse(BaseModel):
 
 
 class DocumentModerateRequest(BaseModel):
+    custom_prompt: str = Field(min_length=1)
     document_id: Optional[int] = Field(default=None)
     title: str = Field(..., examples=["Chapter 5 - Software Testing"])
     summary_text: Optional[str] = Field(default=None, examples=["This document covers unit testing, integration testing..."])

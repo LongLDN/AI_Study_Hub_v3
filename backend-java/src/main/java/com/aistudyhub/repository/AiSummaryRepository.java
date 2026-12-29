@@ -51,35 +51,35 @@ public class AiSummaryRepository {
 
     public Optional<String> findLatestSummary(Integer documentId, Integer userId) {
         List<String> summaries = jdbcTemplate.queryForList("""
-                SELECT TOP 1 summary_content
+                SELECT summary_content
                 FROM AI_SUMMARY
                 WHERE document_id = ? AND user_id = ?
-                ORDER BY created_at DESC, summary_id DESC
+                ORDER BY created_at DESC, summary_id DESC LIMIT 1
                 """, String.class, documentId, userId);
         return summaries.stream().findFirst();
     }
 
     public Optional<String> findLatestFullFileSummary(Integer documentId, Integer userId) {
         List<String> summaries = jdbcTemplate.queryForList("""
-                SELECT TOP 1 summary_content
+                SELECT summary_content
                 FROM AI_SUMMARY
                 WHERE document_id = ?
                   AND model_name = 'python-ai-service-full'
                 ORDER BY
                     CASE WHEN user_id = ? THEN 0 ELSE 1 END,
                     created_at DESC,
-                    summary_id DESC
+                    summary_id DESC LIMIT 1
                 """, String.class, documentId, userId);
         return summaries.stream().findFirst();
     }
 
     public Optional<String> findLatestFullFileSummary(Integer documentId) {
         List<String> summaries = jdbcTemplate.queryForList("""
-                SELECT TOP 1 summary_content
+                SELECT summary_content
                 FROM AI_SUMMARY
                 WHERE document_id = ?
                   AND model_name = 'python-ai-service-full'
-                ORDER BY created_at DESC, summary_id DESC
+                ORDER BY created_at DESC, summary_id DESC LIMIT 1
                 """, String.class, documentId);
         return summaries.stream().findFirst();
     }

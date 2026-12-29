@@ -1,0 +1,24 @@
+.chat-history-toggle { display: none; }
+.chat-input input { min-width: 0; }
+.ai-tutor-hero { min-height: 0; overflow-y: auto; justify-content: safe center !important; }
+.chat-input { flex-shrink: 0; }
+
+@media (max-width: 980px) {
+  .ai-chat-shell, .ai-tutor-shell { flex-direction: column; position: relative; }
+  .ai-chat-shell > div, .ai-tutor-shell > .ai-tutor-main { min-height: 0; padding: 0 14px !important; }
+  .chat-history-toggle {
+    display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; margin: 6px 12px;
+    padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    background: var(--dark-selected, #f3effd); color: var(--dark-accent, #5e34b2);
+  }
+  .chat-history-toggle[aria-expanded=false] + .chat-sidebar { display: none !important; }
+  .chat-history-toggle[aria-expanded=true] + .chat-sidebar {
+    position: absolute; inset: 45px auto 0 0; max-width: 100%; max-height: calc(100% - 45px); z-index: 90;
+    box-shadow: 8px 10px 20px #24164e14;
+  }
+  .ai-tutor-shell .ai-tutor-hero > div:last-child { grid-template-columns: minmax(0, 1fr) !important; gap: 8px !important; }
+  .ai-tutor-shell .ai-action-card { min-height: 0 !important; padding: 12px !important; }
+  .ai-tutor-shell .ai-action-card span:first-child { display: none !important; }
+  .ai-tutor-shell .ai-tutor-subtitle { margin-bottom: 20px !important; }
+  .chat-input > div:nth-last-child(2) { padding: 10px !important; gap: 8px !important; }
+}

@@ -1,5 +1,5 @@
 import { API_ORIGIN as API_BASE_URL } from '../config/api';
-const REQUEST_TIMEOUT_MS = 30000;
+const REQUEST_TIMEOUT_MS = 115000;
 
 function readStoredUserId() {
   try {
@@ -15,7 +15,7 @@ function readStoredUserId() {
 
 async function requestJson(path, options = {}) {
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timeoutId = window.setTimeout(() => controller.abort(), path === '/api/chat/ask' ? REQUEST_TIMEOUT_MS : 15000);
 
   try {
     const token = localStorage.getItem('token');

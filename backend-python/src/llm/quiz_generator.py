@@ -2,7 +2,9 @@ import json
 import re
 from hashlib import sha1
 
-from src.llm.llm_client import GeminiService
+from src.llm.ai_inference_service import AiInferenceService
+from src.llm.routed_client import InferenceError
+from src.prompts.prompt_templates import render_prompt
 from src.schemas.quiz import (
     GeneratedQuizQuestion,
     QuizGenerateRequest,
@@ -13,14 +15,19 @@ from src.schemas.quiz import (
 
 class QuizGenerator:
     def __init__(self):
-        self.llm = GeminiService()
+        self.llm = AiInferenceService()
 
     def generate(self, payload: QuizGenerateRequest) -> QuizGenerateResponse:
         title = payload.title or f"{payload.document_name or 'Document'} Practice Test"
         prompt = self._build_prompt(payload, title)
         try:
-            raw, used_mock = self.llm.generate(prompt)
+            if self.llm.router is not None:
+                raw, used_mock = self.llm.router.generate(prompt).text, False
+            else:
+                raw, used_mock = self.llm.generate(prompt)
             questions = self._parse_questions(raw, payload)
+        except InferenceError:
+            raise
         except Exception:
             questions = []
             used_mock = True
@@ -32,51 +39,10 @@ class QuizGenerator:
 
     def _build_prompt(self, payload: QuizGenerateRequest, title: str) -> str:
         clipped_text = payload.text[:18000]
-        if payload.custom_prompt and payload.custom_prompt.strip():
-            tmpl = payload.custom_prompt
-            tmpl = tmpl.replace("{document_text}", clipped_text)
-            tmpl = tmpl.replace("{text}", clipped_text)
-            tmpl = tmpl.replace("{subject_name}", payload.title or payload.document_name or "General")
-            tmpl = tmpl.replace("{num_questions}", str(payload.total_questions))
-            tmpl = tmpl.replace("{difficulty}", payload.difficulty)
-            if '"questions"' not in tmpl:
-                tmpl += f"""\n\nReturn ONLY valid JSON with this shape:\n{{\n  "title": "{title}",\n  "questions": [\n    {{\n      "question": "question text",\n      "type": "Multiple Choice",\n      "difficulty": "{payload.difficulty}",\n      "correct_answer": "correct option text",\n      "options": [\n        {{"content": "option A", "is_correct": false}},\n        {{"content": "option B", "is_correct": true}},\n        {{"content": "option C", "is_correct": false}},\n        {{"content": "option D", "is_correct": false}}\n      ],\n      "explanation": "brief source-grounded explanation"\n    }}\n  ]\n}}"""
-            return tmpl.strip()
-
-        return f"""
-You are an academic quiz generation assistant for AI Study Hub.
-Generate exactly {payload.total_questions} {payload.question_type} questions from the document content.
-Difficulty target: {payload.difficulty}.
-
-Return ONLY valid JSON with this shape:
-{{
-  "title": "{title}",
-  "questions": [
-    {{
-      "question": "question text",
-      "type": "Multiple Choice",
-      "difficulty": "Easy|Medium|Hard",
-      "correct_answer": "correct option text",
-      "options": [
-        {{"content": "option A", "is_correct": false}},
-        {{"content": "option B", "is_correct": true}},
-        {{"content": "option C", "is_correct": false}},
-        {{"content": "option D", "is_correct": false}}
-      ],
-      "explanation": "brief source-grounded explanation"
-    }}
-  ]
-}}
-
-Rules:
-- Use only the document content.
-- Each multiple-choice question must have exactly 4 options.
-- Exactly one option must be correct.
-- Do not include markdown fences or commentary.
-
-Document content:
-{clipped_text}
-""".strip()
+        return render_prompt(payload.custom_prompt, document_text=clipped_text, text=clipped_text,
+                             subject_name=payload.title or payload.document_name or "General",
+                             num_questions=payload.total_questions, difficulty=payload.difficulty,
+                             title=title, question_type=payload.question_type)
 
     def _parse_questions(self, raw: str, payload: QuizGenerateRequest) -> list[GeneratedQuizQuestion]:
         try:
@@ -166,7 +132,7 @@ Document content:
                     difficulty=payload.difficulty or "Medium",
                     correct_answer=correct,
                     options=options,
-                    explanation="Generated from the uploaded document text while Gemini is unavailable.",
+                    explanation="Generated from the uploaded document text while the AI model is unavailable.",
                 )
             )
         return questions

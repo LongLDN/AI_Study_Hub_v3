@@ -1,3 +1,4 @@
+import { useConfirm } from '../../components/common/ConfirmModal';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import ChatSidebar from '../../components/student/chat/ChatSidebar';
@@ -30,6 +31,13 @@ function getSourceName(source) {
   return typeof source === 'string'
     ? source
     : source?.documentName || source?.document_name || source?.title || 'Source document';
+}
+
+function getSourceExcerpt(source) {
+  const text = source.summaryPreview || source.summary_preview || '';
+  // Older chat records store the first 240 characters, sometimes mid-word.
+  if (text.length !== 240 || /[.!?…]$/.test(text.trimEnd())) return text;
+  return (text.replace(/\s+\S*$/, '').trimEnd() || text) + '…';
 }
 
 function getSourceDocumentId(source) {
@@ -299,6 +307,7 @@ function mapBackendMessageToMessage(message) {
 }
 
 function StudentAIChatPage() {
+  const ask = useConfirm();
   const params = useParams();
   const chatId = params.chatId || params.threadId;
   const location = useLocation();
@@ -882,9 +891,12 @@ function StudentAIChatPage() {
     loadSessionMessages(thread.id);
   }, [loadSessionMessages]);
 
-  const handleDeleteThread = useCallback((thread) => {
+  const handleDeleteThread = useCallback(async (thread) => {
     if (!thread?.id) return;
-    const confirmed = window.confirm(`Delete chat history "${thread.title}"?`);
+    const confirmed = await ask({
+      title: 'Delete chat history?', confirmLabel: 'Delete', danger: true,
+      message: `Delete chat history "${thread.title}"?`,
+    });
     if (!confirmed) return;
 
     deleteAiChatSession({ ...thread, userId: getDefaultAiUserId() })
@@ -906,10 +918,10 @@ function StudentAIChatPage() {
       .catch(error => {
         window.alert(error?.message || 'Could not delete this chat history.');
       });
-  }, [activeSessionId, chatId, navigate, refreshRecentThreads]);
+  }, [ask, activeSessionId, chatId, navigate, refreshRecentThreads]);
 
   return (
-    <div style={{ display: 'flex', height: 'calc(100vh - 78px)', width: '100%', minWidth: 0, overflow: 'hidden', background: '#fafafa' }}>
+    <div className="ai-chat-shell" style={{ display: 'flex', height: 'calc(100vh - 78px)', width: '100%', minWidth: 0, overflow: 'hidden', background: 'var(--dark-inset, #fafafa)' }}>
       <ChatSidebar
         threads={localThreads}
         citedSources={citedSources}
@@ -957,7 +969,7 @@ function StudentAIChatPage() {
         contentClassName="modal-content-wide"
       >
         {selectedSource && (
-          <div className="source-preview-modal" style={{ display: 'grid', gap: '14px', color: '#1f2937', width: '100%' }}>
+          <div className="source-preview-modal" style={{ color: 'var(--dark-title, #1f2937)', width: '100%' }}>
             {(() => {
               const sourceName = getSourceName(selectedSource);
               const documentId = getSourceDocumentId(selectedSource);
@@ -966,25 +978,25 @@ function StudentAIChatPage() {
               if (documentId) {
                 return (
                   <>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', borderBottom: '1px solid var(--dark-border, #e5e7eb)', paddingBottom: '12px' }}>
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--dark-muted, #64748b)', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                           Document Preview
                         </div>
                         {getSourceSubjectName(selectedSource) && (
-                          <div style={{ marginTop: '3px', color: '#64748b', fontSize: '0.82rem', fontWeight: 650 }}>
+                          <div style={{ marginTop: '3px', color: 'var(--dark-muted, #64748b)', fontSize: '0.7rem', fontWeight: 650 }}>
                             {getSourceSubjectName(selectedSource)}
                           </div>
                         )}
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                        <span style={{ borderRadius: '999px', background: '#eef2ff', color: '#4338ca', padding: '6px 10px', fontSize: '0.78rem', fontWeight: 800 }}>
+                        <span style={{ borderRadius: '999px', background: 'var(--dark-selected, #eef2ff)', color: 'var(--dark-accent, #4338ca)', padding: '6px 10px', fontSize: '0.78rem', fontWeight: 800 }}>
                           {fileExt}
                         </span>
                         <button
                           type="button"
                           onClick={handleSourceDownload}
-                          style={{ borderRadius: '10px', background: '#4f46e5', color: '#fff', padding: '8px 12px', fontSize: '0.82rem', fontWeight: 800, textDecoration: 'none' }}
+                          style={{ borderRadius: '10px', background: '#4f46e5', color: '#fff', padding: '5px 10px', fontSize: '12px', fontWeight: 700, textDecoration: 'none' }}
                         >
                           Download
                         </button>
@@ -992,25 +1004,25 @@ function StudentAIChatPage() {
                     </div>
 
                     {selectedSource.summaryPreview || selectedSource.summary_preview ? (
-                      <div style={{ borderRadius: '10px', background: '#f8fafc', border: '1px solid #e5e7eb', padding: '12px', color: '#475569', fontSize: '0.85rem', lineHeight: 1.6 }}>
-                        <strong style={{ color: '#312e81' }}>Matched summary: </strong>
-                        {selectedSource.summaryPreview || selectedSource.summary_preview}
+                      <div className="source-preview-summary">
+                        <strong style={{ color: 'var(--dark-accent, #312e81)' }}>Matched summary: </strong>
+                        {getSourceExcerpt(selectedSource)}
                       </div>
                     ) : null}
 
-                    <div className="source-preview-scroll" style={{ height: '68vh', overflow: 'hidden', background: '#f1f5f9', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
+                    <div className="source-preview-scroll" style={{ overflow: 'hidden', background: 'var(--dark-inset, #f1f5f9)', borderRadius: '12px', border: '1px solid var(--dark-border, #e5e7eb)' }}>
                       {sourcePreviewLoading ? (
-                        <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: '#64748b', fontWeight: 700 }}>
+                        <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: 'var(--dark-muted, #64748b)', fontWeight: 700 }}>
                           Loading preview...
                         </div>
                       ) : sourcePreviewUrl ? (
                         <iframe
                           src={sourcePreviewUrl}
                           title={sourceName}
-                          style={{ width: '100%', height: '100%', border: 0, background: '#ffffff' }}
+                          style={{ width: '100%', height: '100%', border: 0, background: 'var(--color-surface)' }}
                         />
                       ) : (
-                        <div style={{ height: '100%', display: 'grid', placeItems: 'center', color: '#ef4444', padding: '24px', textAlign: 'center', fontWeight: 700 }}>
+                        <div className="error-message" style={{ height: '100%', display: 'grid', placeItems: 'center', padding: '24px', textAlign: 'center' }}>
                           {sourcePreviewError || 'Could not load document preview.'}
                         </div>
                       )}
@@ -1021,29 +1033,29 @@ function StudentAIChatPage() {
 
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', borderBottom: '1px solid var(--dark-border, #e5e7eb)', paddingBottom: '12px' }}>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--dark-muted, #64748b)', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
                         Document Preview
                       </div>
-                      <div style={{ marginTop: '4px', fontSize: '1.05rem', fontWeight: 850, color: '#111827', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div style={{ marginTop: '4px', fontSize: '0.89rem', fontWeight: 850, color: 'var(--dark-title, #111827)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {sourceName}
                       </div>
                     </div>
-                    <span style={{ borderRadius: '999px', background: '#f1f5f9', color: '#475569', padding: '6px 10px', fontSize: '0.78rem', fontWeight: 800 }}>
+                    <span style={{ borderRadius: '999px', background: 'var(--dark-inset, #f1f5f9)', color: 'var(--dark-copy, #475569)', padding: '6px 10px', fontSize: '0.78rem', fontWeight: 800 }}>
                       Not linked
                     </span>
                   </div>
 
-                  <div style={{ minHeight: '360px', display: 'grid', placeItems: 'center', borderRadius: '12px', border: '1px dashed #cbd5e1', background: '#f8fafc', padding: '32px', textAlign: 'center' }}>
+                  <div style={{ minHeight: '360px', display: 'grid', placeItems: 'center', borderRadius: '12px', border: '1px dashed var(--dark-control, #cbd5e1)', background: 'var(--dark-inset, #f8fafc)', padding: '32px', textAlign: 'center' }}>
                     <div style={{ maxWidth: '520px' }}>
-                      <div style={{ width: '52px', height: '52px', borderRadius: '14px', background: '#eef2ff', color: '#4f46e5', display: 'grid', placeItems: 'center', margin: '0 auto 14px', fontWeight: 900 }}>
+                      <div style={{ width: '52px', height: '52px', borderRadius: '14px', background: 'var(--dark-selected, #eef2ff)', color: 'var(--dark-accent, #4f46e5)', display: 'grid', placeItems: 'center', margin: '0 auto 14px', fontWeight: 900 }}>
                         PDF
                       </div>
-                      <h3 style={{ margin: '0 0 8px', fontSize: '1.05rem', color: '#111827' }}>
+                      <h3 style={{ margin: '0 0 8px', fontSize: '0.89rem', color: 'var(--dark-title, #111827)' }}>
                         Could not find this document in your Library
                       </h3>
-                      <p style={{ margin: 0, color: '#64748b', lineHeight: 1.65 }}>
+                      <p style={{ margin: 0, color: 'var(--dark-muted, #64748b)', lineHeight: 1.65 }}>
                         This citation only contains the file name, so AI Chat cannot open the real preview yet. Ask a new question after the latest backend source format is saved, or make sure a document with this exact name exists in your Library.
                       </p>
                     </div>

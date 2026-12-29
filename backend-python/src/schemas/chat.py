@@ -17,7 +17,7 @@ class ChatAskRequest(BaseModel):
     message: str = Field(..., examples=["What is interview in software requirements?"])
     session_id: Optional[int] = Field(default=None, examples=[10])
     context_documents: List[ContextDocument] = Field(default_factory=list)
-    custom_prompt: Optional[str] = Field(default=None, description="Dynamic prompt template from DB")
+    custom_prompt: str = Field(min_length=1, description="Dynamic prompt template from DB")
 
 
 class SourceDocument(BaseModel):
@@ -45,6 +45,7 @@ class ChatAskResponse(BaseModel):
 
 
 class QueryTranslateRequest(BaseModel):
+    custom_prompt: str = Field(min_length=1)
     message: str
 
 

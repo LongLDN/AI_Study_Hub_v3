@@ -3,7 +3,7 @@ from typing import Optional
 
 from src.chunking.chunker import TextChunker
 from src.ingestion.loader import DocumentLoader
-from src.llm.llm_client import GeminiService
+from src.llm.ai_inference_service import AiInferenceService
 from src.prompts.prompt_templates import build_document_summary_prompt
 
 
@@ -20,7 +20,7 @@ class DocumentSummarizer:
     def __init__(self):
         self.loader = DocumentLoader()
         self.chunker = TextChunker()
-        self.llm = GeminiService()
+        self.llm = AiInferenceService()
 
     def summarize(
         self,

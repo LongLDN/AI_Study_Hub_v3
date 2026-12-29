@@ -23,13 +23,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.web.reactive.function.client.WebClient;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -54,7 +50,6 @@ public class ChatService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatService.class);
     private static final Pattern TOKEN_PATTERN = Pattern.compile("[\\p{L}\\p{N}_]+");
-    private static final Pattern CJK_PATTERN = Pattern.compile("[\\u3040-\\u30ff\\u3400-\\u9fff\\uf900-\\ufaff\\uac00-\\ud7af]");
     private static final Pattern SUBJECT_CODE_PATTERN = Pattern.compile("\\b[A-Z]{2,5}\\d{3}\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern SUBJECT_PREFIX_PATTERN = Pattern.compile("\\b[A-Z]{3,5}\\b", Pattern.CASE_INSENSITIVE);
     private static final Set<String> STOP_WORDS = Set.of(
@@ -81,7 +76,7 @@ public class ChatService {
     private final AiQueryTranslationCacheRepository translationCacheRepository;
     private final AiUsageLogRepository usageLogRepository;
     private final DocumentService documentService;
-    private final WebClient pythonAiWebClient;
+    private final AiGateway aiGateway;
     private final ObjectMapper objectMapper;
     private final NamedParameterJdbcTemplate namedJdbc;
     private final SystemConfigService systemConfigService;
@@ -116,6 +111,7 @@ public class ChatService {
     }
 
     public ChatAskResponse ask(ChatAskRequest req) {
+        var chatRoute = aiGateway.resolve("chat", null);
         if (req.getDocumentId() != null) documentService.requireReadable(req.getDocumentId(), req.getUserId());
         if (req.getDocumentIds() != null) {
             req.getDocumentIds().forEach(documentId -> documentService.requireReadable(documentId, req.getUserId()));
@@ -192,7 +188,9 @@ public class ChatService {
         List<SummaryHit> aiReadyHits = contextHits.stream().filter(this::hasUsableSummary).toList();
         List<SourceDocumentResponse> aiReadySources = aiReadyHits.stream().map(this::toSourceResponse).toList();
         String sourcesJson = toSourcesJson(aiReadySources);
-        String cacheKey = chatCacheKey(req, aiReadySources);
+        String customPrompt = systemConfigService.prompt("prompt.ai_tutor");
+        String question = tutorQuestion(req.getMessage(), retrieval.translatedQuery());
+        String cacheKey = sha256(chatRoute.cacheKey() + "|" + customPrompt + "|" + chatCacheKey(req, question, aiReadySources));
         Optional<AiChatCacheRepository.CacheEntry> cachedAnswer = chatCacheRepository.find(cacheKey);
         if (cachedAnswer.isPresent()) {
             List<SourceDocumentResponse> cachedSources = parseSourcesJson(cachedAnswer.get().sourcesJson(), aiReadySources);
@@ -209,19 +207,12 @@ public class ChatService {
         Map<String, Object> usage = null;
         String errorMessage = null;
         try {
-            String customPrompt = systemConfigService != null ? systemConfigService.getValue("prompt.ai_tutor") : null;
-            Map<String, Object> result = pythonAiWebClient.post()
-                    .uri("/api/chat/ask")
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .bodyValue(new PythonChatAskRequest(
-                            req.getMessage(),
+            Map<String, Object> result = aiGateway.invoke(chatRoute, new PythonChatAskRequest(
+                            question,
                             sessionId,
                             aiReadyHits.stream().map(this::toPythonContextDocument).toList(),
                             customPrompt
-                    ))
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                    .block();
+                    ));
 
             if (result != null && result.get("answer") != null) {
                 answer = String.valueOf(result.get("answer"));
@@ -267,26 +258,24 @@ public class ChatService {
 
         List<SummaryHit> availableHits = aiSummaryRepository.findForChatContext(req.getUserId(), subjectIds, documentIds);
         List<SummaryHit> selected = rankContext(req.getMessage(), availableHits, subjectMatch, documentIds, explicitSubjectScope, topK);
-        selected = enrichWithFullDocumentExcerpts(req.getMessage(), selected, documentIds, req.getUserId());
-        if (!shouldTranslateForRetrieval(req.getMessage(), selected, documentIds)) {
-            return new RetrievalResult(selected, null, null, false);
+        if (availableHits.isEmpty() || !needsEnglishQuery(req.getMessage(), selected)) {
+            return new RetrievalResult(enrichWithFullDocumentExcerpts(req.getMessage(), selected, documentIds, req.getUserId()),
+                    null, null, false);
         }
 
         TranslationResult translation = translateQueryForRetrieval(req.getMessage());
-        if (translation.translatedQuery().isBlank()
-                || stripVietnameseMarks(translation.translatedQuery()).equals(stripVietnameseMarks(req.getMessage()))) {
-            return new RetrievalResult(selected, translation.translatedQuery(), translation.usage(), translation.cacheHit());
+        String query = req.getMessage();
+        String english = translation.translatedQuery();
+        if (!english.isBlank() && !english.equals(query)) {
+            // Ranking normalizes by term count. Unmatched original words can dilute a good English match.
+            List<SummaryHit> translated = rankContext(english, availableHits, subjectMatch, documentIds, explicitSubjectScope, topK);
+            if (!translated.isEmpty() && (selected.isEmpty() || translated.get(0).score() > selected.get(0).score())) {
+                selected = translated;
+            }
+            query += " " + english;
         }
-
-        String translatedRetrievalQuery = req.getMessage() + " " + translation.translatedQuery();
-        List<SummaryHit> translatedSelected = rankContext(translatedRetrievalQuery, availableHits, subjectMatch, documentIds, explicitSubjectScope, topK);
-        translatedSelected = enrichWithFullDocumentExcerpts(
-                translatedRetrievalQuery, translatedSelected, documentIds, req.getUserId());
-        if (!translatedSelected.isEmpty()
-                && (selected.isEmpty() || translatedSelected.get(0).score() > selected.get(0).score())) {
-            return new RetrievalResult(translatedSelected, translation.translatedQuery(), translation.usage(), translation.cacheHit());
-        }
-        return new RetrievalResult(selected, translation.translatedQuery(), translation.usage(), translation.cacheHit());
+        return new RetrievalResult(enrichWithFullDocumentExcerpts(query, selected, documentIds, req.getUserId()),
+                english, translation.usage(), translation.cacheHit());
     }
 
     /**
@@ -399,42 +388,29 @@ public class ChatService {
         return ranked.stream().limit(topK).toList();
     }
 
-    private boolean shouldTranslateForRetrieval(String message, List<SummaryHit> hits, List<Integer> documentIds) {
-        if (containsCjkText(message)) return true;
-        if (documentIds != null && !documentIds.isEmpty()) return false;
-        return hits.isEmpty() || hits.get(0).score() < MIN_CONTEXT_SCORE;
+    static boolean needsEnglishQuery(String message, List<SummaryHit> hits) {
+        return hits.isEmpty() || hits.get(0).score() < MIN_CONTEXT_SCORE
+                || message.codePoints().anyMatch(cp -> Character.isLetter(cp)
+                        && Character.UnicodeScript.of(cp) != Character.UnicodeScript.LATIN);
     }
 
-    private boolean containsCjkText(String value) {
-        return CJK_PATTERN.matcher(nullToBlank(value)).find();
-    }
-
-    private boolean isSameRetrievalQuery(String left, String right) {
-        return stripVietnameseMarks(left).trim().replaceAll("\\s+", " ")
-                .equals(stripVietnameseMarks(right).trim().replaceAll("\\s+", " "));
+    static String tutorQuestion(String original, String english) {
+        if (english == null || english.isBlank() || english.equals(original)) return original;
+        return "English search terms (reference only): " + english
+                + "\nOriginal student request (use this for intent and response language):\n" + original;
     }
 
     private TranslationResult translateQueryForRetrieval(String message) {
-        String cacheKey = sha256("translate|" + stripVietnameseMarks(message).trim().replaceAll("\\s+", " "));
-        Optional<String> cachedTranslation = translationCacheRepository.find(cacheKey);
-        if (cachedTranslation.isPresent()) {
-            String translatedQuery = cachedTranslation.get();
-            if (!isSameRetrievalQuery(message, translatedQuery)) {
-                return new TranslationResult(translatedQuery, null, true);
-            }
-        }
-
         try {
-            Map<String, Object> result = pythonAiWebClient.post()
-                    .uri("/api/chat/translate-query")
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .bodyValue(Map.of("message", nullToBlank(message)))
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                    .block();
+            var translationRoute = aiGateway.resolve("translate", null);
+            String template = systemConfigService.prompt("prompt.translate");
+            String cacheKey = sha256("multilingual-v2|" + translationRoute.cacheKey() + "|" + template + "|" + message);
+            Optional<String> cachedTranslation = translationCacheRepository.find(cacheKey);
+            if (cachedTranslation.isPresent()) return new TranslationResult(cachedTranslation.get(), null, true);
+            Map<String, Object> result = aiGateway.invoke(translationRoute, Map.of("message", nullToBlank(message), "custom_prompt", template));
             if (result == null) return new TranslationResult("", null, false);
-            String translatedQuery = String.valueOf(result.getOrDefault("translated_query", ""));
-            if (!translatedQuery.isBlank() && !isSameRetrievalQuery(message, translatedQuery)) {
+            String translatedQuery = Objects.toString(result.get("translated_query"), "").strip();
+            if (!translatedQuery.isBlank() && !Boolean.TRUE.equals(result.get("used_mock_ai"))) {
                 translationCacheRepository.save(cacheKey, message, translatedQuery);
             }
             return new TranslationResult(translatedQuery, mapValue(result.get("usage")), false);
@@ -588,15 +564,15 @@ public class ChatService {
         }
 
         List<Map<String, Object>> rows = namedJdbc.queryForList("""
-            SELECT TOP 1
-                   d.document_id AS documentId,
-                   d.document_name AS documentName,
+            SELECT
+                   d.document_id AS \"documentId\",
+                   d.document_name AS \"documentName\",
                    d.title AS title,
-                   s.subject_id AS subjectId,
-                   s.subject_code AS subjectCode,
-                   s.subject_name AS subjectName
-            FROM dbo.DOCUMENT d
-            JOIN dbo.SUBJECT s ON s.subject_id = d.subject_id
+                   s.subject_id AS \"subjectId\",
+                   s.subject_code AS \"subjectCode\",
+                   s.subject_name AS \"subjectName\"
+            FROM DOCUMENT d
+            JOIN SUBJECT s ON s.subject_id = d.subject_id
             WHERE d.document_id = :documentId
               AND d.deleted_at IS NULL
               AND (
@@ -604,13 +580,13 @@ public class ChatService {
                     OR UPPER(COALESCE(d.visibility_status, '')) = 'PUBLIC'
                     OR EXISTS (
                         SELECT 1
-                        FROM dbo.DOCUMENT_SHARE ds
+                        FROM DOCUMENT_SHARE ds
                         WHERE ds.document_id = d.document_id
                           AND ds.shared_to_user_id = :userId
                           AND ds.share_type = 'USER'
                           AND ds.status = 'ACTIVE'
                     )
-                  )
+                  ) LIMIT 1
             """, Map.of("documentId", documentId.get(), "userId", req.getUserId()));
         if (rows.isEmpty()) {
             return Optional.of(new DocumentSubjectAnswer(
@@ -918,19 +894,19 @@ public class ChatService {
         }
 
         String sql = """
-            SELECT s.subject_id AS subjectId,
-                   s.subject_code AS subjectCode,
-                   s.subject_name AS subjectName
-            FROM dbo.SUBJECT s
-            LEFT JOIN dbo.USER_SUBJECT us ON us.subject_id = s.subject_id AND us.user_id = :userId
-            LEFT JOIN dbo.DOCUMENT d ON d.subject_id = s.subject_id
+            SELECT s.subject_id AS \"subjectId\",
+                   s.subject_code AS \"subjectCode\",
+                   s.subject_name AS \"subjectName\"
+            FROM SUBJECT s
+            LEFT JOIN USER_SUBJECT us ON us.subject_id = s.subject_id AND us.user_id = :userId
+            LEFT JOIN DOCUMENT d ON d.subject_id = s.subject_id
                 AND d.deleted_at IS NULL
                 AND (
                     d.user_id = :userId
                     OR UPPER(COALESCE(d.visibility_status, '')) = 'PUBLIC'
                     OR EXISTS (
                         SELECT 1
-                        FROM dbo.DOCUMENT_SHARE ds
+                        FROM DOCUMENT_SHARE ds
                         WHERE ds.document_id = d.document_id
                           AND ds.shared_to_user_id = :userId
                           AND ds.share_type = 'USER'
@@ -939,11 +915,11 @@ public class ChatService {
                 )
             WHERE (:prefixSearch = 0 AND (
                     UPPER(COALESCE(s.subject_code, '')) = :code
-                    OR UPPER(COALESCE(s.subject_name, '')) LIKE CONCAT('%', :code, '%')
+                    OR UPPER(COALESCE(s.subject_name, '')) LIKE CONCAT('%', CAST(:code AS text), '%')
                   ))
                OR (:prefixSearch = 1 AND (
-                    UPPER(COALESCE(s.subject_code, '')) LIKE CONCAT(:code, '%')
-                    OR UPPER(COALESCE(s.subject_name, '')) LIKE CONCAT('%', :code, '%')
+                    UPPER(COALESCE(s.subject_code, '')) LIKE CONCAT(CAST(:code AS text), '%')
+                    OR UPPER(COALESCE(s.subject_name, '')) LIKE CONCAT('%', CAST(:code AS text), '%')
                     __ALIAS_CLAUSE__
                   ))
             ORDER BY CASE WHEN us.user_subject_id IS NOT NULL OR d.document_id IS NOT NULL THEN 0 ELSE 1 END,
@@ -976,10 +952,10 @@ public class ChatService {
         params.put("userId", userId);
 
         Map<String, Object> row = namedJdbc.queryForMap("""
-            SELECT COUNT(DISTINCT aq.question_id) AS quizCount,
-                   COALESCE(SUM(aq.total_question), 0) AS totalQuestions
-            FROM dbo.AI_QUESTION aq
-            JOIN dbo.DOCUMENT d ON d.document_id = aq.document_id
+            SELECT COUNT(DISTINCT aq.question_id) AS \"quizCount\",
+                   COALESCE(SUM(aq.total_question), 0) AS \"totalQuestions\"
+            FROM AI_QUESTION aq
+            JOIN DOCUMENT d ON d.document_id = aq.document_id
             WHERE d.subject_id IN (:subjectIds)
               AND d.deleted_at IS NULL
               AND (
@@ -987,7 +963,7 @@ public class ChatService {
                     OR UPPER(COALESCE(d.visibility_status, '')) = 'PUBLIC'
                     OR EXISTS (
                         SELECT 1
-                        FROM dbo.DOCUMENT_SHARE ds
+                        FROM DOCUMENT_SHARE ds
                         WHERE ds.document_id = d.document_id
                           AND ds.shared_to_user_id = :userId
                           AND ds.share_type = 'USER'
@@ -1009,9 +985,9 @@ public class ChatService {
         params.put("userId", userId);
 
         Map<String, Object> row = namedJdbc.queryForMap("""
-            SELECT COUNT(*) AS documentCount,
-                   COALESCE(MIN(COALESCE(NULLIF(d.title, ''), d.document_name)), '') AS sampleTitle
-            FROM dbo.DOCUMENT d
+            SELECT COUNT(*) AS \"documentCount\",
+                   COALESCE(MIN(COALESCE(NULLIF(d.title, ''), d.document_name)), '') AS \"sampleTitle\"
+            FROM DOCUMENT d
             WHERE d.subject_id IN (:subjectIds)
               AND d.deleted_at IS NULL
               AND (
@@ -1029,7 +1005,7 @@ public class ChatService {
                     OR UPPER(COALESCE(d.visibility_status, '')) = 'PUBLIC'
                     OR EXISTS (
                         SELECT 1
-                        FROM dbo.DOCUMENT_SHARE ds
+                        FROM DOCUMENT_SHARE ds
                         WHERE ds.document_id = d.document_id
                           AND ds.shared_to_user_id = :userId
                           AND ds.share_type = 'USER'
@@ -1101,15 +1077,15 @@ public class ChatService {
         }
     }
 
-    private String chatCacheKey(ChatAskRequest req, List<SourceDocumentResponse> sources) {
+    private String chatCacheKey(ChatAskRequest req, String question, List<SourceDocumentResponse> sources) {
         String sourceIds = sources.stream()
                 .map(SourceDocumentResponse::documentId)
                 .filter(Objects::nonNull)
                 .map(String::valueOf)
                 .reduce("", (left, right) -> left.isBlank() ? right : left + "," + right);
-        String raw = "full-document-rag-v1|"
+        String raw = "full-document-rag-v2|"
                 + nullToBlank(String.valueOf(req.getUserId()))
-                + "|" + stripVietnameseMarks(req.getMessage()).trim().replaceAll("\\s+", " ")
+                + "|" + question
                 + "|" + sourceIds;
         return sha256(raw);
     }

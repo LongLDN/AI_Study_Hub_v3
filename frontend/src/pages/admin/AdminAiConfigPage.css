@@ -1,0 +1,36 @@
+.ai-config .admin-settings-tabs { display:flex; }
+.ai-config .admin-settings-tabs button[aria-selected=true] {
+  background:var(--color-surface); color:var(--dark-accent,#5745cf);
+  border-color:var(--admin-line); border-bottom-color:var(--color-surface);
+}
+.ai-config .admin-settings-surface { border-top-left-radius:0; border-top-right-radius:0; }
+.ai-config .admin-conversations-page { height:clamp(500px,calc(100dvh - 255px),1024px); padding:0; }
+.ai-config .admin-conversations-shell { border:none; border-radius:0; box-shadow:none; }
+.ai-config .prompt-settings .ar-list h2 { display:flex; align-items:center; gap:10px; padding:4px 8px 12px; }
+.ai-config .prompt-settings .ar-list button { display:flex; padding:9px 7px; justify-content:flex-start; }
+.ai-config .template-mark { display:grid; place-items:center; flex:none; height:32px; width:32px; border-radius:9px; background:color-mix(in srgb,currentColor 12%, transparent); color:var(--mark,#7256d5); }
+.ai-config .template-mark svg { color:inherit; }
+.mark-summary { --mark:#2884cf; }
+.mark-quiz_generation { --mark:#d48119; }
+.mark-moderation { --mark:#159572; }
+.mark-translate { --mark:#bb4d91; }
+.mark-grading { --mark:#cf6741; }
+.ai-config .model-modes { display:flex; padding:3px; gap:3px; background:var(--dark-inset,#f2f1fa); border:1px solid var(--ar-border); border-radius:11px; }
+.ai-config .model-modes button { background:transparent; border-color:transparent; padding:6px 12px; }
+.ai-config .model-modes button[aria-pressed=true] { color:var(--ar-violet); background:var(--color-surface); border-color:var(--ar-border); box-shadow:0 1px 3px #1412380a; }
+.ai-config .ar-editor textarea.model-json { font:14px/1.6 Consolas,monospace; min-height:335px; padding:16px; }
+.ai-config .ar-line .ar-check { margin-right:auto; }
+.ai-config .ar-list span { min-width:0; }
+@media(max-width:850px) {
+  .ai-config .prompt-settings .ar-list { max-height:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+  .ai-config .prompt-settings .ar-list h2 { grid-column:1/-1; }
+  .ai-config .prompt-settings .ar-list button { padding:6px 4px; font-size:12px; gap:6px; }
+  .ai-config .template-mark { height:26px; width:26px; }
+}
+@container admin (max-width:560px) {
+  .ai-config .admin-settings-tabs { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin-bottom:10px; }
+  .ai-config .admin-settings-tabs button { border:1px solid var(--admin-line); border-radius:10px; }
+  .ai-config .admin-settings-tabs button[aria-selected=true] { border-color:var(--dark-accent,#5745cf); }
+  .ai-config .admin-settings-surface { border-radius:14px; }
+  .ai-config .admin-conversations-page { height:auto; }
+}

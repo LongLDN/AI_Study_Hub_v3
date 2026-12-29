@@ -23,18 +23,8 @@ def _project_env_values() -> dict[str, str]:
 
 
 class Settings(BaseSettings):
-    openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
-    llm_provider: str = "auto"
-
-    gemini_api_key: str = ""
-    # gemini-1.5-flash da bi Google go khoi API (khong con trong ListModels), goi vao
-    # se 404. Chi dung ten co that trong ListModels.
-    gemini_model: str = "gemini-3.6-flash"
-
-    deepseek_api_key: str = ""
-    deepseek_model: str = "deepseek-v4-flash"
     internal_api_key: str = ""
+    ai_local_base_urls: str = ""
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     model_config = SettingsConfigDict(
@@ -60,13 +50,6 @@ def get_settings() -> Settings:
     settings = Settings()
     env_values = _project_env_values()
     env_to_field = {
-        "OPENAI_API_KEY": "openai_api_key",
-        "OPENAI_MODEL": "openai_model",
-        "LLM_PROVIDER": "llm_provider",
-        "GEMINI_API_KEY": "gemini_api_key",
-        "GEMINI_MODEL": "gemini_model",
-        "DEEPSEEK_API_KEY": "deepseek_api_key",
-        "DEEPSEEK_MODEL": "deepseek_model",
         "PYTHON_INTERNAL_API_KEY": "internal_api_key",
         "PYTHON_CORS_ORIGINS": "cors_origins",
     }

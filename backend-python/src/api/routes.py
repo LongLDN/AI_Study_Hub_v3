@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from src.llm.llm_client import GeminiService
+from src.llm.ai_inference_service import AiInferenceService
 from src.schemas.chat import (
     ChatAskRequest,
     ChatAskResponse,
@@ -11,13 +11,12 @@ from src.schemas.chat import (
 )
 
 router = APIRouter()
-gemini = GeminiService()
 
 
 @router.post("/ask", response_model=ChatAskResponse)
 def ask_chatbot(payload: ChatAskRequest):
     hits = payload.context_documents
-    answer, used_mock_ai, usage = gemini.answer(payload.message, hits, payload.custom_prompt)
+    answer, used_mock_ai, usage = AiInferenceService().answer(payload.message, hits, payload.custom_prompt)
 
     detected = None
     if hits:
@@ -46,7 +45,7 @@ def ask_chatbot(payload: ChatAskRequest):
 
 @router.post("/translate-query", response_model=QueryTranslateResponse)
 def translate_query(payload: QueryTranslateRequest):
-    translated_query, used_mock_ai, usage = gemini.translate_query(payload.message)
+    translated_query, used_mock_ai, usage = AiInferenceService().translate_query(payload.message, payload.custom_prompt)
     return QueryTranslateResponse(
         translated_query=translated_query,
         used_mock_ai=used_mock_ai,

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { History } from 'lucide-react';
+import './tutor-mobile.css';
 import { NavLink, useLocation } from 'react-router-dom';
 
 function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThreadSelect, onDeleteThread, recentError, variant = 'sources', showCourseFolders = false, courseFolder }) {
@@ -6,6 +8,7 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
   const [openThreadMenuId, setOpenThreadMenuId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const location = useLocation();
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   // Lọc theo tiêu đề session — tiêu đề vốn là 80 ký tự đầu của câu hỏi đầu tiên
   // (ChatService.createTitle) nên tìm theo nó bắt được phần lớn ý định tìm kiếm.
@@ -31,7 +34,11 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
   };
 
   return (
-    <aside className={`chat-sidebar ${variant === 'newChat' && !showCourseFolders ? 'hide-source-section' : ''}`} style={{ width: '280px', borderRight: '1px solid #eaeaea', display: 'flex', flexDirection: 'column', height: '100%', background: '#ffffff', flexShrink: 0 }}>
+    <>
+    <button className="chat-history-toggle" type="button" aria-expanded={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}>
+      <History size={16} /> {historyOpen ? "Close history" : "Chat history"}
+    </button>
+    <aside className={`chat-sidebar ${variant === 'newChat' && !showCourseFolders ? 'hide-source-section' : ''}`} style={{ width: '280px', borderRight: '1px solid var(--dark-border, #eaeaea)', display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--color-surface)', flexShrink: 0 }}>
       <div style={{ padding: '24px 20px 16px' }}>
         <NavLink to="/student/ai-tutor" style={{ textDecoration: 'none' }} onClick={onNewChat}>
           <button style={{ 
@@ -40,8 +47,8 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
             color: 'white', 
             border: 'none', 
             borderRadius: '16px', 
-            padding: '14px', 
-            fontSize: '1rem', 
+            padding: '9px',
+            fontSize: '12.5px',
             fontWeight: '600', 
             display: 'flex', 
             justifyContent: 'center', 
@@ -82,12 +89,12 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
             onChange={(event) => setSearchQuery(event.target.value)}
             style={{
               width: '100%', 
-              background: '#f3f2fb', 
+              background: 'var(--dark-inset, #f3f2fb)',
               border: 'none', 
               borderRadius: '8px', 
               padding: '10px 10px 10px 36px', 
-              fontSize: '0.9rem', 
-              color: '#333',
+              fontSize: '0.78rem', 
+              color: 'var(--dark-title, #333)',
               outline: 'none'
             }} 
           />
@@ -178,14 +185,14 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
         </div>
 
 
-        <h4 style={{ fontSize: '10px', fontWeight: '700', color: '#888', letterSpacing: '0.5px', marginBottom: '8px' }}>RECENT</h4>
+        <h4 style={{ fontSize: '10px', fontWeight: '700', color: 'var(--dark-muted, #888)', letterSpacing: '0.5px', marginBottom: '8px' }}>RECENT</h4>
         <div className="sidebar-menu admin-sidebar-menu">
           {recentError ? (
-            <div style={{ color: '#dc2626', fontSize: '12px', lineHeight: 1.45, padding: '8px 4px' }}>
+            <div className="error-message" style={{ padding: '8px 4px' }}>
               Cannot load recent chats from backend.
             </div>
           ) : normalizedQuery && visibleThreads && visibleThreads.length === 0 ? (
-            <div style={{ color: '#888', fontSize: '12px', lineHeight: 1.45, padding: '8px 4px' }}>
+            <div style={{ color: 'var(--dark-muted, #888)', fontSize: '12px', lineHeight: 1.45, padding: '8px 4px' }}>
               No chats match "{searchQuery.trim()}".
             </div>
           ) : visibleThreads && visibleThreads.length > 0 ? visibleThreads.map((thread, idx) => {
@@ -202,6 +209,7 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
                   style={{ position: 'relative', paddingRight: onDeleteThread ? '38px' : '12px' }}
                   onClick={() => {
                     setOpenThreadMenuId(null);
+                    setHistoryOpen(false);
                     onThreadSelect?.(thread);
                   }}
                 >
@@ -235,21 +243,21 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
                         height: '24px',
                         border: 'none',
                         borderRadius: '6px',
-                        background: isThreadMenuOpen ? (isActiveThread ? 'rgba(255, 255, 255, 0.16)' : '#f4f0ff') : 'transparent',
-                        color: isActiveThread ? 'rgba(255, 255, 255, 0.86)' : '#8a8796',
+                        background: isThreadMenuOpen ? (isActiveThread ? 'rgba(255, 255, 255, 0.16)' : 'var(--dark-selected, #f4f0ff)') : 'transparent',
+                        color: isActiveThread ? 'rgba(255, 255, 255, 0.86)' : 'var(--dark-muted, #8a8796)',
                         display: 'grid',
                         placeItems: 'center',
                         cursor: 'pointer',
                         opacity: isThreadMenuOpen ? 1 : 0.72
                       }}
                       onMouseEnter={(event) => {
-                        event.currentTarget.style.background = isActiveThread ? 'rgba(255, 255, 255, 0.16)' : '#f4f0ff';
-                        event.currentTarget.style.color = isActiveThread ? '#ffffff' : '#5046e5';
+                        event.currentTarget.style.background = isActiveThread ? 'rgba(255, 255, 255, 0.16)' : 'var(--dark-selected, #f4f0ff)';
+                        event.currentTarget.style.color = isActiveThread ? '#ffffff' : 'var(--dark-accent, #5046e5)';
                         event.currentTarget.style.opacity = '1';
                       }}
                       onMouseLeave={(event) => {
-                        event.currentTarget.style.background = isThreadMenuOpen ? (isActiveThread ? 'rgba(255, 255, 255, 0.16)' : '#f4f0ff') : 'transparent';
-                        event.currentTarget.style.color = isActiveThread ? 'rgba(255, 255, 255, 0.86)' : '#8a8796';
+                        event.currentTarget.style.background = isThreadMenuOpen ? (isActiveThread ? 'rgba(255, 255, 255, 0.16)' : 'var(--dark-selected, #f4f0ff)') : 'transparent';
+                        event.currentTarget.style.color = isActiveThread ? 'rgba(255, 255, 255, 0.86)' : 'var(--dark-muted, #8a8796)';
                         event.currentTarget.style.opacity = isThreadMenuOpen ? '1' : '0.72';
                       }}
                     >
@@ -267,8 +275,8 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
                           top: '34px',
                           right: '6px',
                           minWidth: '126px',
-                          background: '#ffffff',
-                          border: '1px solid #e5e7eb',
+                          background: 'var(--color-surface)',
+                          border: '1px solid var(--dark-border, #e5e7eb)',
                           borderRadius: '10px',
                           boxShadow: '0 14px 30px rgba(15, 23, 42, 0.14)',
                           padding: '6px',
@@ -289,18 +297,18 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
                             border: 'none',
                             borderRadius: '8px',
                             background: 'transparent',
-                            color: '#dc2626',
+                            color: 'var(--dark-danger, #dc2626)',
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',
                             gap: '8px',
                             padding: '9px 10px',
-                            fontSize: '13px',
+                            fontSize: '12px',
                             fontWeight: 700,
                             textAlign: 'left'
                           }}
                           onMouseEnter={(event) => {
-                            event.currentTarget.style.background = '#fee2e2';
+                            event.currentTarget.style.background = 'var(--dark-danger-bg, #fee2e2)';
                           }}
                           onMouseLeave={(event) => {
                             event.currentTarget.style.background = 'transparent';
@@ -357,10 +365,11 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
         </div>
       </div>
 
-      <div style={{ padding: '16px 20px', borderTop: '1px solid #eaeaea', textAlign: 'center' }}>
-        <span style={{ fontSize: '0.7rem', fontWeight: '800', color: '#8b5cf6', letterSpacing: '1px' }}>POWERED BY STUDYFLOW AI</span>
+      <div style={{ padding: '16px 20px', borderTop: '1px solid var(--dark-border, #eaeaea)', textAlign: 'center' }}>
+        <span style={{ fontSize: '0.625rem', fontWeight: '800', color: '#8b5cf6', letterSpacing: '1px' }}>POWERED BY STUDYFLOW AI</span>
       </div>
     </aside>
+    </>
   );
 }
 

@@ -19,7 +19,7 @@ function SuggestedPromptCard({ title, description, icon, onClick }) {
         {icon}
         <span>{title}</span>
       </div>
-      <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+      <div style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>
         {description}
       </div>
     </div>

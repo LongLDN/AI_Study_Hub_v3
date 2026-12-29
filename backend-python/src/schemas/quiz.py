@@ -11,7 +11,7 @@ class QuizGenerateRequest(BaseModel):
     total_questions: int = Field(default=10, ge=1, le=30)
     question_type: str = Field(default="Multiple Choice")
     difficulty: str = Field(default="Medium")
-    custom_prompt: Optional[str] = Field(default=None, description="Dynamic quiz generation prompt from DB")
+    custom_prompt: str = Field(min_length=1, description="Dynamic quiz generation prompt from DB")
 
 
 class QuizOption(BaseModel):

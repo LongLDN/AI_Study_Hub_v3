@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
+import { Check, Plus } from 'lucide-react';
 
 function ChatInput({
-  onSendMessage,
+  onSendMessage, draft, onDraftChange,
   selectedCourses = [],
   selectedDocuments = [],
   onAddCourse,
@@ -14,7 +15,9 @@ function ChatInput({
   libraryDocumentsLoading = false,
   libraryDocumentsError = ''
 }) {
-  const [text, setText] = useState('');
+  const [localText, setLocalText] = useState('');
+  const text = draft ?? localText;
+  const setText = onDraftChange ?? setLocalText;
   const [isCoursePickerOpen, setIsCoursePickerOpen] = useState(false);
   const [courseSearch, setCourseSearch] = useState('');
   const [documentSearch, setDocumentSearch] = useState('');
@@ -65,7 +68,7 @@ function ChatInput({
 
   return (
     <div className="chat-input" style={{ width: '100%', paddingBottom: '16px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-        {(selectedCourses.length > 0 || selectedDocuments.length > 0) && (
+      {(selectedCourses.length > 0 || selectedDocuments.length > 0) && (
         <div style={{ width: '100%', maxWidth: '840px', display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
           {selectedCourses.map(course => (
             <span
@@ -76,21 +79,16 @@ function ChatInput({
                 alignItems: 'center',
                 gap: '6px',
                 borderRadius: '999px',
-                background: '#f3e8ff',
-                color: '#6d28d9',
+                background: 'var(--dark-selected, #f3e8ff)',
+                color: 'var(--dark-accent, #6d28d9)',
                 border: '1px solid #d8b4fe',
                 padding: '5px 12px',
-                fontSize: '0.82rem',
+                fontSize: '0.74rem',
                 fontWeight: 700,
                 boxShadow: '0 1px 2px rgba(109, 40, 217, 0.05)'
               }}
             >
-              <span>{course.code}</span>
-              {course.name && (
-                <span style={{ fontWeight: 500, opacity: 0.85, maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  • {course.name}
-                </span>
-              )}
+              <span title={course.name}>{course.code}</span>
               <button
                 type="button"
                 onClick={() => onRemoveCourse?.(course.code)}
@@ -99,7 +97,7 @@ function ChatInput({
                 style={{
                   border: 0,
                   background: '#e9d5ff',
-                  color: '#6d28d9',
+                  color: 'var(--dark-accent, #6d28d9)',
                   borderRadius: '50%',
                   width: '18px',
                   height: '18px',
@@ -130,11 +128,11 @@ function ChatInput({
                   alignItems: 'center',
                   gap: '6px',
                   borderRadius: '999px',
-                  background: '#ecfdf5',
-                  color: '#047857',
+                  background: 'var(--dark-success-bg, #ecfdf5)',
+                  color: 'var(--dark-success, #047857)',
                   border: '1px solid #a7f3d0',
                   padding: '5px 12px',
-                  fontSize: '0.82rem',
+                  fontSize: '0.74rem',
                   fontWeight: 700,
                   maxWidth: '280px',
                   boxShadow: '0 1px 2px rgba(4, 120, 87, 0.05)'
@@ -149,7 +147,7 @@ function ChatInput({
                   style={{
                     border: 0,
                     background: '#a7f3d0',
-                    color: '#047857',
+                    color: 'var(--dark-success, #047857)',
                     borderRadius: '50%',
                     width: '18px',
                     height: '18px',
@@ -175,9 +173,10 @@ function ChatInput({
       <style>{`
         .chat-course-picker-btn {
           background: transparent;
+          flex-shrink: 0;
           border: none;
           cursor: pointer;
-          color: #64748b;
+          color: var(--dark-copy, #475569);
           display: flex;
           align-items: center;
           justify-content: center;
@@ -187,20 +186,23 @@ function ChatInput({
           transition: all 0.2s ease;
           padding: 0;
         }
-        .chat-course-picker-btn:hover,
+        .chat-course-picker-btn:hover {
+          background-color: var(--dark-inset, #f1f5f9);
+          color: var(--dark-title, #1e293b);
+        }
         .chat-course-picker-btn.active {
-          background-color: #f5f3ff;
-          color: #4c1d95;
+          background-color: #4f46e5;
+          color: white;
         }
         .chat-course-picker-item:not(.selected):hover .chat-course-picker-circle {
-          border-color: #7c3aed !important;
-          color: #7c3aed !important;
+          border-color: var(--dark-accent, #7c3aed) !important;
+          color: var(--dark-accent, #7c3aed) !important;
           background-color: #f5f3ff !important;
           transform: scale(1.1);
         }
         .chat-course-picker-item.selected:hover .chat-course-picker-circle {
-          background-color: #6d28d9 !important;
-          border-color: #6d28d9 !important;
+          background-color: var(--dark-accent, #6d28d9) !important;
+          border-color: var(--dark-accent, #6d28d9) !important;
           color: #ffffff !important;
           transform: scale(1.1);
         }
@@ -211,8 +213,8 @@ function ChatInput({
       <div style={{ 
         width: '100%', 
         maxWidth: '840px', 
-        background: '#ffffff', 
-        border: '1px solid #e2e8f0', 
+        background: 'var(--color-surface)',
+        border: '1px solid var(--dark-border, #e2e8f0)',
         borderRadius: '24px', 
         padding: '8px 16px', 
         display: 'flex', 
@@ -227,8 +229,8 @@ function ChatInput({
             left: 0,
             right: 0,
             bottom: '58px',
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
+            background: 'var(--color-surface)',
+            border: '1px solid var(--dark-border, #e2e8f0)',
             borderRadius: '16px',
             boxShadow: '0 18px 44px rgba(15, 23, 42, 0.14)',
             padding: '14px',
@@ -236,14 +238,14 @@ function ChatInput({
           }}>
             <div className="chat-course-picker-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '10px' }}>
               <div>
-                <div style={{ fontSize: '0.95rem', fontWeight: 850, color: '#111827' }}>Choose library subjects</div>
-                <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '2px' }}>Selected subjects will be used as chat context.</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 850, color: 'var(--dark-title, #111827)' }}>Choose library subjects</div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--dark-muted, #64748b)', marginTop: '2px' }}>Selected subjects will be used as chat context.</div>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCoursePickerOpen(false)}
-                className="chat-course-picker-close"
-                style={{ border: 0, background: '#f1f5f9', borderRadius: '999px', color: '#475569', cursor: 'pointer', padding: '7px 10px', fontWeight: 800 }}
+                className="chat-course-picker-close compact-close"
+                style={{ border: 0, background: 'var(--dark-inset, #f1f5f9)', borderRadius: '8px', color: 'var(--dark-copy, #475569)', cursor: 'pointer' }}
               >
                 Close
               </button>
@@ -255,24 +257,24 @@ function ChatInput({
               placeholder="Search subject code or name..."
               style={{
                 width: '100%',
-                border: '1px solid #e2e8f0',
+                border: '1px solid var(--dark-border, #e2e8f0)',
                 borderRadius: '10px',
                 outline: 'none',
                 padding: '10px 12px',
                 fontFamily: 'var(--chat-font-family)',
-                fontSize: '0.92rem',
+                fontSize: '0.8rem',
                 marginBottom: '10px'
               }}
             />
 
             <div className="chat-course-picker-list" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', maxHeight: '220px', overflowY: 'auto' }}>
               {libraryCoursesError && (
-                <div style={{ gridColumn: '1 / -1', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', borderRadius: '12px', padding: '10px 12px', fontSize: '0.82rem', fontWeight: 700 }}>
+                <div className="error-message" style={{ gridColumn: '1 / -1', border: '1px solid #fecaca', background: 'var(--dark-danger-bg, #fef2f2)', borderRadius: '12px', padding: '10px 12px' }}>
                   {libraryCoursesError}
                 </div>
               )}
               {!libraryCoursesError && filteredCourses.length === 0 && (
-                <div style={{ gridColumn: '1 / -1', border: '1px solid #e2e8f0', background: '#f8fafc', color: '#64748b', borderRadius: '12px', padding: '14px 12px', fontSize: '0.84rem', fontWeight: 700 }}>
+                <div style={{ gridColumn: '1 / -1', border: '1px solid var(--dark-border, #e2e8f0)', background: 'var(--dark-inset, #f8fafc)', color: 'var(--dark-muted, #64748b)', borderRadius: '12px', padding: '14px 12px', fontSize: '0.76rem', fontWeight: 700 }}>
                   No library subjects found.
                 </div>
               )}
@@ -296,137 +298,44 @@ function ChatInput({
                     style={{
                       position: 'relative',
                       textAlign: 'left',
-                      border: `1.5px solid ${isSelected ? '#7c3aed' : '#e2e8f0'}`,
-                      background: isSelected ? '#f5f3ff' : '#ffffff',
+                      border: `1.5px solid ${isSelected ? '#7c3aed' : 'var(--dark-border, #e2e8f0)'}`,
+                      background: isSelected ? 'var(--dark-selected, #f5f3ff)' : 'var(--color-surface)',
                       borderRadius: '14px',
                       padding: '12px 14px',
                       cursor: 'pointer',
-                      color: '#111827',
+                      color: 'var(--dark-title, #111827)',
                       fontFamily: 'var(--chat-font-family)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: '8px',
-                      minHeight: '94px',
-                      transition: 'all 0.18s ease-in-out',
-                      boxShadow: isSelected
-                        ? '0 4px 12px -2px rgba(124, 58, 237, 0.14)'
-                        : '0 1px 3px rgba(0, 0, 0, 0.02)'
-                    }}
-                  >
-                    {/* Header row: Course code + Semester badge + Round circular button */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: '6px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: '0.95rem', fontWeight: 800, color: isSelected ? '#6d28d9' : '#1e293b', letterSpacing: '0.01em' }}>
-                          {course.code}
-                        </strong>
-                        {course.semester && (
-                          <span style={{
-                            fontSize: '0.72rem',
-                            fontWeight: 650,
-                            color: isSelected ? '#7c3aed' : '#64748b',
-                            background: isSelected ? '#ede9fe' : '#f1f5f9',
-                            padding: '2px 8px',
-                            borderRadius: '6px',
-                            whiteSpace: 'nowrap'
-                          }}>
-                            {course.semester}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Round Circular Action Button */}
-                      <span
-                        className="chat-course-picker-circle"
-                        title={isSelected ? `Remove ${course.code}` : `Select ${course.code}`}
-                        style={{
-                          width: '24px',
-                          height: '24px',
-                          minWidth: '24px',
-                          minHeight: '24px',
-                          aspectRatio: '1 / 1',
-                          borderRadius: '50%',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: isSelected ? '#7c3aed' : '#ffffff',
-                          color: isSelected ? '#ffffff' : '#64748b',
-                          border: `1.5px solid ${isSelected ? '#7c3aed' : '#cbd5e1'}`,
-                          fontSize: '0.82rem',
-                          fontWeight: 850,
-                          lineHeight: 1,
-                          flexShrink: 0,
-                          transition: 'all 0.18s ease-in-out',
-                          boxShadow: isSelected ? '0 2px 8px rgba(124, 58, 237, 0.25)' : 'none',
-                          boxSizing: 'border-box'
-                        }}
-                      >
-                        {isSelected ? '✓' : '+'}
-                      </span>
-                    </div>
-
-                    {/* Middle row: Course full name */}
-                    <div style={{
-                      fontSize: '0.83rem',
-                      lineHeight: '1.4',
-                      color: isSelected ? '#374151' : '#475569',
-                      fontWeight: 500,
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                      wordBreak: 'break-word',
-                      flex: 1
-                    }}>
-                      {course.name}
-                    </div>
-
-                    {/* Footer row: Doc count & Status label */}
-                    <div style={{
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      width: '100%',
-                      paddingTop: '6px',
-                      borderTop: `1px solid ${isSelected ? '#e9d5ff' : '#f1f5f9'}`,
-                      marginTop: '2px'
-                    }}>
-                      {Number.isFinite(Number(course.documentCount)) ? (
-                        <span style={{
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          color: isSelected ? '#6d28d9' : '#64748b',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px'
-                        }}>
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                            <polyline points="14 2 14 8 20 8"></polyline>
-                          </svg>
-                          {Number(course.documentCount)} {Number(course.documentCount) === 1 ? 'doc' : 'docs'}
-                        </span>
-                      ) : <span />}
-
-                      <span style={{
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        color: isSelected ? '#6d28d9' : '#94a3b8'
+                      gap: '8px',
+                      minWidth: 0,
+                      fontSize: '13px',
+                      fontWeight: 700,
+                    }}
+                    title={course.name}
+                    aria-pressed={isSelected}
+                  >
+                    <span className="break-all">{course.code}</span>
+                    <span aria-hidden="true" className="chat-course-picker-circle grid size-5 shrink-0 place-items-center rounded-full"
+                      style={{
+                        background: isSelected ? '#7c3aed' : 'var(--color-surface)',
+                        color: isSelected ? 'white' : 'var(--dark-muted, #64748b)',
+                        border: `1px solid ${isSelected ? '#7c3aed' : 'var(--dark-control, #cbd5e1)'}`,
                       }}>
-                        {isSelected ? 'Selected ✓' : 'Select'}
-                      </span>
-                    </div>
+                      {isSelected ? <Check size={14} strokeWidth={2.5} /> : <Plus size={14} />}
+                    </span>
                   </button>
                 );
               })}
             </div>
 
             {selectedCourses.length > 0 && (
-              <div style={{ marginTop: '14px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+              <div style={{ marginTop: '14px', borderTop: '1px solid var(--dark-border, #e2e8f0)', paddingTop: '12px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '8px' }}>
                   <div>
-                    <div style={{ fontSize: '0.88rem', fontWeight: 850, color: '#111827' }}>Optional document focus</div>
-                    <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: '2px' }}>Documents appear below as soon as a subject is selected.</div>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 850, color: 'var(--dark-title, #111827)' }}>Optional document focus</div>
+                    <div style={{ fontSize: '0.71rem', color: 'var(--dark-muted, #64748b)', marginTop: '2px' }}>Documents appear below as soon as a subject is selected.</div>
                   </div>
                   <button
                     type="button"
@@ -434,7 +343,7 @@ function ChatInput({
                       selectedDocuments.forEach(document => onRemoveDocument?.(Number(document.documentId ?? document.document_id)));
                     }}
                     disabled={selectedDocuments.length === 0}
-                    style={{ border: 0, background: '#f1f5f9', color: selectedDocuments.length ? '#475569' : '#94a3b8', borderRadius: '999px', padding: '7px 10px', fontWeight: 800, cursor: selectedDocuments.length ? 'pointer' : 'default' }}
+                    style={{ border: 0, background: 'var(--dark-inset, #f1f5f9)', color: selectedDocuments.length ? 'var(--dark-copy, #475569)' : '#94a3b8', borderRadius: '999px', padding: '7px 10px', fontWeight: 800, cursor: selectedDocuments.length ? 'pointer' : 'default' }}
                   >
                     All documents
                   </button>
@@ -450,16 +359,16 @@ function ChatInput({
                         gap: '6px',
                         maxWidth: '100%',
                         border: '1px solid #d8b4fe',
-                        background: '#f5f3ff',
-                        color: '#6d28d9',
+                        background: 'var(--dark-selected, #f5f3ff)',
+                        color: 'var(--dark-accent, #6d28d9)',
                         borderRadius: '999px',
                         padding: '5px 10px 5px 12px',
-                        fontSize: '0.8rem',
+                        fontSize: '0.74rem',
                         fontWeight: 700
                       }}
                     >
                       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {course.code} - {course.name}
+                        {course.code}
                       </span>
                       <button
                         type="button"
@@ -473,8 +382,8 @@ function ChatInput({
                           justifyContent: 'center',
                           border: 0,
                           borderRadius: '50%',
-                          background: '#ede9fe',
-                          color: '#6d28d9',
+                          background: 'var(--dark-selected, #ede9fe)',
+                          color: 'var(--dark-accent, #6d28d9)',
                           cursor: 'pointer',
                           padding: 0,
                           fontSize: '0.72rem',
@@ -493,29 +402,29 @@ function ChatInput({
                   placeholder="Search document title or file name..."
                   style={{
                     width: '100%',
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid var(--dark-border, #e2e8f0)',
                     borderRadius: '10px',
                     outline: 'none',
                     padding: '10px 12px',
                     fontFamily: 'var(--chat-font-family)',
-                    fontSize: '0.9rem',
+                    fontSize: '0.78rem',
                     marginBottom: '10px'
                   }}
                 />
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', maxHeight: '180px', overflowY: 'auto' }}>
                   {libraryDocumentsLoading && (
-                    <div style={{ gridColumn: '1 / -1', border: '1px solid #dbeafe', background: '#eff6ff', color: '#1d4ed8', borderRadius: '12px', padding: '12px', fontSize: '0.82rem', fontWeight: 750 }}>
+                    <div style={{ gridColumn: '1 / -1', border: '1px solid var(--dark-info-bg, #dbeafe)', background: '#eff6ff', color: 'var(--dark-info, #1d4ed8)', borderRadius: '12px', padding: '12px', fontSize: '0.75rem', fontWeight: 750 }}>
                       Loading documents in the selected subject...
                     </div>
                   )}
                   {!libraryDocumentsLoading && libraryDocumentsError && (
-                    <div style={{ gridColumn: '1 / -1', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', borderRadius: '12px', padding: '12px', fontSize: '0.82rem', fontWeight: 750 }}>
+                    <div className="error-message" style={{ gridColumn: '1 / -1', border: '1px solid #fecaca', background: 'var(--dark-danger-bg, #fef2f2)', borderRadius: '12px', padding: '12px' }}>
                       {libraryDocumentsError}
                     </div>
                   )}
                   {!libraryDocumentsLoading && !libraryDocumentsError && filteredDocuments.length === 0 && (
-                    <div style={{ gridColumn: '1 / -1', border: '1px solid #e2e8f0', background: '#f8fafc', color: '#64748b', borderRadius: '12px', padding: '12px', fontSize: '0.82rem', fontWeight: 700 }}>
+                    <div style={{ gridColumn: '1 / -1', border: '1px solid var(--dark-border, #e2e8f0)', background: 'var(--dark-inset, #f8fafc)', color: 'var(--dark-muted, #64748b)', borderRadius: '12px', padding: '12px', fontSize: '0.75rem', fontWeight: 700 }}>
                       No documents found in the selected subject.
                     </div>
                   )}
@@ -545,12 +454,12 @@ function ChatInput({
                         className={`chat-document-picker-item ${isSelected ? 'selected' : ''}`}
                         style={{
                           textAlign: 'left',
-                          border: `1.5px solid ${isSelected ? '#10b981' : '#e2e8f0'}`,
-                          background: isSelected ? '#ecfdf5' : '#ffffff',
+                          border: `1.5px solid ${isSelected ? '#10b981' : 'var(--dark-border, #e2e8f0)'}`,
+                          background: isSelected ? 'var(--dark-success-bg, #ecfdf5)' : 'var(--color-surface)',
                           borderRadius: '14px',
                           padding: '12px 14px',
                           cursor: 'pointer',
-                          color: '#111827',
+                          color: 'var(--dark-title, #111827)',
                           fontFamily: 'var(--chat-font-family)',
                           display: 'flex',
                           flexDirection: 'column',
@@ -564,22 +473,22 @@ function ChatInput({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
-                          <strong style={{ color: isSelected ? '#047857' : '#1e293b', fontSize: '0.86rem', fontWeight: 700, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <strong style={{ color: isSelected ? 'var(--dark-success, #047857)' : 'var(--dark-title, #1e293b)', fontSize: '0.78rem', fontWeight: 700, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {documentName}
                           </strong>
                           <span style={{
-                            color: isSelected ? '#047857' : status === 'COMPLETED' ? '#059669' : '#b45309',
-                            background: isSelected ? '#d1fae5' : status === 'COMPLETED' ? '#ecfdf5' : '#fef3c7',
+                            color: isSelected ? 'var(--dark-success, #047857)' : status === 'COMPLETED' ? 'var(--dark-success, #059669)' : 'var(--dark-warning, #b45309)',
+                            background: isSelected ? 'var(--dark-success-bg, #d1fae5)' : status === 'COMPLETED' ? 'var(--dark-success-bg, #ecfdf5)' : 'var(--dark-warning-bg, #fef3c7)',
                             fontSize: '0.68rem',
                             fontWeight: 800,
                             padding: '2px 8px',
                             borderRadius: '6px',
                             flexShrink: 0
                           }}>
-                            {isSelected ? 'Selected ✓' : statusLabel}
+                            {isSelected ? <span className="flex items-center gap-1">Selected <Check size={12} aria-hidden="true" /></span> : statusLabel}
                           </span>
                         </div>
-                        <div style={{ color: '#64748b', fontSize: '0.78rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ color: 'var(--dark-muted, #64748b)', fontSize: '0.72rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           📄 {document.documentName || document.document_name || 'Document'}
                         </div>
                       </button>
@@ -595,6 +504,7 @@ function ChatInput({
           type="button"
           onClick={() => setIsCoursePickerOpen(prev => !prev)}
           aria-label="Choose subjects from library"
+          aria-expanded={isCoursePickerOpen}
           className={`chat-course-picker-btn ${isCoursePickerOpen ? 'active' : ''}`}
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -615,12 +525,13 @@ function ChatInput({
             background: 'transparent', 
             outline: 'none', 
             fontFamily: 'var(--chat-font-family)', 
-            fontSize: '1rem', 
-            color: '#1e293b',
+            fontSize: '12.5px',
+            color: 'var(--dark-title, #1e293b)',
             padding: '8px 0'
           }}
         />
         <button 
+          aria-label="Send message"
           onClick={handleSend} 
           style={{ 
             background: '#6d28d9', 
@@ -642,8 +553,8 @@ function ChatInput({
         </button>
       </div>
       
-      <div style={{ textAlign: 'center', fontSize: '0.7rem', fontWeight: '600', color: '#94a3b8', marginTop: '12px', letterSpacing: '0.5px' }}>
-        AI TUTOR CAN MAKE MISTAKES. VERIFY IMPORTANT ACADEMIC INFORMATION.
+      <div style={{ textAlign: 'center', fontSize: '0.65rem', fontWeight: '600', color: '#94a3b8', marginTop: '12px', letterSpacing: '0.5px' }}>
+        AI Tutor can make mistakes. Check important information.
       </div>
     </div>
   );

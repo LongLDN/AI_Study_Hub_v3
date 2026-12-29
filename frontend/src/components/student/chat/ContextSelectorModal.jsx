@@ -8,10 +8,10 @@ function ContextSelectorModal({ isOpen, onClose }) {
       <div style={{ background: 'var(--surface)', borderRadius: '8px', width: '500px', maxWidth: '90vw', padding: '24px', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h3 style={{ margin: 0 }}>Select Context</h3>
-          <button onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.2rem', color: 'var(--text-muted)' }}>&times;</button>
+          <button onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.05rem', color: 'var(--text-muted)' }}>&times;</button>
         </div>
         
-        <p style={{ color: 'var(--text-muted)', marginBottom: '20px', fontSize: '0.9rem' }}>
+        <p style={{ color: 'var(--text-muted)', marginBottom: '20px', fontSize: '0.78rem' }}>
           Choose documents or courses for the AI to reference during this chat.
         </p>
 

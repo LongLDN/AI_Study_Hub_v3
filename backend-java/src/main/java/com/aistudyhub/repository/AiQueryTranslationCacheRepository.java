@@ -14,36 +14,18 @@ public class AiQueryTranslationCacheRepository {
 
     public AiQueryTranslationCacheRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        ensureTable();
-    }
-
-    private void ensureTable() {
-        jdbc.execute("""
-            IF OBJECT_ID(N'dbo.AI_QUERY_TRANSLATION_CACHE', N'U') IS NULL
-            BEGIN
-                CREATE TABLE dbo.AI_QUERY_TRANSLATION_CACHE (
-                    cache_id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-                    cache_key CHAR(64) NOT NULL UNIQUE,
-                    original_query NVARCHAR(1000) NOT NULL,
-                    translated_query NVARCHAR(1000) NOT NULL,
-                    created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
-                    last_used_at DATETIME2 NULL,
-                    hit_count INT NOT NULL DEFAULT 0
-                )
-            END
-            """);
     }
 
     public Optional<String> find(String cacheKey) {
         List<String> rows = jdbc.query("""
-            SELECT TOP 1 translated_query
-            FROM dbo.AI_QUERY_TRANSLATION_CACHE
-            WHERE cache_key = ?
+            SELECT translated_query
+            FROM AI_QUERY_TRANSLATION_CACHE
+            WHERE cache_key = ? LIMIT 1
             """, (rs, rowNum) -> rs.getString("translated_query"), cacheKey);
 
         if (!rows.isEmpty()) {
             jdbc.update("""
-                UPDATE dbo.AI_QUERY_TRANSLATION_CACHE
+                UPDATE AI_QUERY_TRANSLATION_CACHE
                 SET hit_count = hit_count + 1, last_used_at = ?
                 WHERE cache_key = ?
                 """, LocalDateTime.now(), cacheKey);
@@ -53,15 +35,10 @@ public class AiQueryTranslationCacheRepository {
 
     public void save(String cacheKey, String originalQuery, String translatedQuery) {
         jdbc.update("""
-            IF EXISTS (SELECT 1 FROM dbo.AI_QUERY_TRANSLATION_CACHE WHERE cache_key = ?)
-                UPDATE dbo.AI_QUERY_TRANSLATION_CACHE
-                SET translated_query = ?, last_used_at = ?
-                WHERE cache_key = ?
-            ELSE
-                INSERT INTO dbo.AI_QUERY_TRANSLATION_CACHE (cache_key, original_query, translated_query, created_at)
+            INSERT INTO AI_QUERY_TRANSLATION_CACHE (cache_key, original_query, translated_query, created_at)
                 VALUES (?, ?, ?, ?)
+            ON CONFLICT (cache_key) DO UPDATE SET translated_query=excluded.translated_query, last_used_at=excluded.created_at
             """,
-            cacheKey, translatedQuery, LocalDateTime.now(), cacheKey,
             cacheKey, clip(originalQuery), clip(translatedQuery), LocalDateTime.now());
     }
 

@@ -16,7 +16,7 @@ function ChatHistoryItem({ thread }) {
         <strong style={{ display: 'block', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
           {thread.title}
         </strong>
-        <div className="muted" style={{ fontSize: '0.8rem' }}>{thread.updatedAt}</div>
+        <div className="muted" style={{ fontSize: '0.72rem' }}>{thread.updatedAt}</div>
       </div>
     </NavLink>
   );

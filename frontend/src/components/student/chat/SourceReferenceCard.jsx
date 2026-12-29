@@ -23,7 +23,7 @@ function SourceReferenceCard({ source, onClick }) {
         border: '1px solid var(--border)',
         borderRadius: '4px',
         padding: '4px 8px',
-        fontSize: '0.8rem',
+        fontSize: '0.72rem',
         marginTop: '8px',
         cursor: 'pointer',
         maxWidth: '260px'

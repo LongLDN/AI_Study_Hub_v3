@@ -1,0 +1,10 @@
+.ai-provider-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 28%;
+  background: white;
+  color: #7353bb;
+  box-shadow: inset 0 0 0 1px #37226012;
+}
+.ai-provider-icon img { display: block; width: 70%; height: 70%; object-fit: contain; }

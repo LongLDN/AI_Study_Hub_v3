@@ -1,0 +1,36 @@
+.admin-ai-tasks .task-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.3fr) repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: center;
+  padding: 16px var(--admin-pad);
+  border-bottom: 1px solid var(--admin-line);
+}
+.admin-ai-tasks .task-head {
+  padding-block: 12px;
+  color: var(--admin-muted);
+  font-size: 12px;
+  font-weight: 650;
+  background: var(--admin-tint);
+}
+.admin-ai-tasks .task-name { display: flex; align-items: flex-start; gap: 12px; }
+.admin-ai-tasks .task-name svg { flex: none; color: var(--ar-violet); }
+.admin-ai-tasks .task-name small { margin-top: 3px; }
+.admin-ai-tasks .task-row label > span:first-child { display: none; }
+.admin-ai-tasks .task-model-input { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.admin-ai-tasks select { text-overflow: ellipsis; }
+.admin-ai-tasks select:disabled { color: var(--admin-muted); opacity: .78; }
+.admin-ai-tasks .task-footer { padding: var(--admin-pad); }
+.admin-ai-tasks .task-footer select { width:min(200px,100%); }
+.admin-ai-tasks .task-footer small { flex: 1 1 280px; }
+@container admin (max-width: 860px) {
+  .admin-ai-tasks .task-row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .admin-ai-tasks .task-head { display: none; }
+  .admin-ai-tasks .task-name { grid-column: 1 / -1; }
+  .admin-ai-tasks .task-row label > span:first-child { display: block; }
+}
+@container admin (max-width: 560px) {
+  .admin-ai-tasks .task-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .admin-ai-tasks .task-row label:first-of-type { grid-column: 1 / -1; }
+  .admin-ai-tasks .task-footer button { flex: 1 1 142px; }
+}

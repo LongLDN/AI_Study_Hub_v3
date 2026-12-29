@@ -13,34 +13,6 @@ public class AiUsageLogRepository {
 
     public AiUsageLogRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        ensureTable();
-    }
-
-    private void ensureTable() {
-        jdbc.execute("""
-            IF OBJECT_ID(N'dbo.AI_USAGE_LOG', N'U') IS NULL
-            BEGIN
-                CREATE TABLE dbo.AI_USAGE_LOG (
-                    usage_id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
-                    user_id INT NULL,
-                    feature NVARCHAR(30) NOT NULL,
-                    provider NVARCHAR(30) NULL,
-                    model_name NVARCHAR(100) NULL,
-                    prompt_tokens INT NULL,
-                    completion_tokens INT NULL,
-                    total_tokens INT NULL,
-                    estimated BIT NOT NULL DEFAULT 0,
-                    document_id INT NULL,
-                    session_id INT NULL,
-                    context_count INT NULL,
-                    context_chars INT NULL,
-                    cache_hit BIT NOT NULL DEFAULT 0,
-                    success BIT NOT NULL DEFAULT 1,
-                    error_message NVARCHAR(500) NULL,
-                    created_at DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
-                )
-            END
-            """);
     }
 
     public void save(
@@ -56,7 +28,7 @@ public class AiUsageLogRepository {
             String errorMessage
     ) {
         jdbc.update("""
-            INSERT INTO dbo.AI_USAGE_LOG (
+            INSERT INTO AI_USAGE_LOG (
                 user_id, feature, provider, model_name, prompt_tokens, completion_tokens, total_tokens,
                 estimated, document_id, session_id, context_count, context_chars, cache_hit, success,
                 error_message, created_at
@@ -70,13 +42,13 @@ public class AiUsageLogRepository {
             integer(usage, "prompt_tokens"),
             integer(usage, "completion_tokens"),
             integer(usage, "total_tokens"),
-            bool(usage, "estimated") ? 1 : 0,
+            bool(usage, "estimated"),
             documentId,
             sessionId,
             contextCount,
             contextChars,
-            cacheHit ? 1 : 0,
-            success ? 1 : 0,
+            cacheHit,
+            success,
             clip(errorMessage),
             LocalDateTime.now());
     }

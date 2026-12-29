@@ -2,7 +2,7 @@ import re
 
 from fastapi import APIRouter
 
-from src.llm.llm_client import GeminiService
+from src.llm.ai_inference_service import AiInferenceService
 from src.llm.summarizer import DocumentSummarizer
 from src.schemas.document import (
     DocumentSummarizeRequest,
@@ -12,10 +12,6 @@ from src.schemas.document import (
 )
 
 router = APIRouter()
-summarizer = DocumentSummarizer()
-
-
-
 
 def fallback_summary_from_text(text: str | None, max_sentences: int = 6) -> str:
     cleaned = re.sub(r"\s+", " ", text or "").strip()
@@ -30,7 +26,7 @@ def fallback_summary_from_text(text: str | None, max_sentences: int = 6) -> str:
     )
 @router.post("/summarize", response_model=DocumentSummarizeResponse)
 def summarize_document(payload: DocumentSummarizeRequest):
-    result = summarizer.summarize(
+    result = DocumentSummarizer().summarize(
         text=payload.text,
         file_path=payload.file_path,
         max_chunks=payload.max_chunks,
@@ -54,13 +50,14 @@ def summarize_document(payload: DocumentSummarizeRequest):
 @router.post("/moderate", response_model=DocumentModerateResponse)
 def moderate_document(payload: DocumentModerateRequest):
     """AI evaluates document relevance to its assigned subject."""
-    service = GeminiService()
+    service = AiInferenceService()
     score, reasoning, recommendation, used_mock = service.moderate_document(
         title=payload.title,
         summary_text=payload.summary_text,
         subject_name=payload.subject_name,
         subject_code=payload.subject_code,
         subject_description=payload.subject_description,
+        custom_prompt=payload.custom_prompt,
     )
     return DocumentModerateResponse(
         document_id=payload.document_id,

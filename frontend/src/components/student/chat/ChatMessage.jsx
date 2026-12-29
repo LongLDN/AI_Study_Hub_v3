@@ -10,7 +10,7 @@ function renderInlineMarkdown(text, keyPrefix) {
     const key = `${keyPrefix}-${index}`;
     if (segment.startsWith('**') && segment.endsWith('**')) {
       return (
-        <strong key={key} style={{ color: '#4338ca', fontWeight: 800 }}>
+        <strong key={key} style={{ color: 'var(--dark-accent, #4338ca)', fontWeight: 800 }}>
           {segment.slice(2, -2)}
         </strong>
       );
@@ -24,7 +24,7 @@ function renderTextLine(line, key, isFirstLine) {
   const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
   if (headingMatch) {
     return (
-      <h3 key={key} style={{ margin: isFirstLine ? 0 : '14px 0 6px', color: '#312e81', fontSize: '1.02rem', fontWeight: 850 }}>
+      <h3 key={key} style={{ margin: isFirstLine ? 0 : '12px 0 4px', color: 'var(--dark-accent, #312e81)', fontSize: '0.875rem', fontWeight: 850 }}>
         {renderInlineMarkdown(headingMatch[1], key)}
       </h3>
     );
@@ -34,7 +34,7 @@ function renderTextLine(line, key, isFirstLine) {
   if (bulletMatch) {
     return (
       <div key={key} style={{ display: 'flex', gap: '8px', margin: isFirstLine ? 0 : '8px 0 0', alignItems: 'flex-start' }}>
-        <span style={{ color: '#4f46e5', lineHeight: '1.65' }}>•</span>
+        <span style={{ color: 'var(--dark-accent, #4f46e5)', lineHeight: '1.65' }}>•</span>
         <p style={{ margin: 0, flex: 1 }}>
           {renderInlineMarkdown(bulletMatch[1], key)}
         </p>
@@ -47,7 +47,7 @@ function renderTextLine(line, key, isFirstLine) {
     const title = titleMatch[2] ? titleMatch[1].replace(/:\s*$/, '') : titleMatch[1];
     return (
       <p key={key} style={{ margin: isFirstLine ? 0 : '10px 0 0' }}>
-        <strong style={{ color: '#4338ca', fontWeight: 850 }}>{title}</strong>
+        <strong style={{ color: 'var(--dark-accent, #4338ca)', fontWeight: 850 }}>{title}</strong>
         {titleMatch[2] ? `: ${titleMatch[2]}` : ''}
       </p>
     );
@@ -85,7 +85,7 @@ export function renderMessageContent(content) {
             color: '#cbd5e1',
             borderRadius: '8px 8px 0 0',
             padding: '6px 12px',
-            fontSize: '0.75rem',
+            fontSize: '0.6875rem',
             fontWeight: '700',
             textTransform: 'uppercase'
           }}>
@@ -102,7 +102,7 @@ export function renderMessageContent(content) {
           overflowX: 'auto',
           whiteSpace: 'pre',
           fontFamily: 'var(--chat-code-font-family)',
-          fontSize: '0.9rem',
+          fontSize: '0.75rem',
           lineHeight: '1.5'
         }}
       >
@@ -137,12 +137,11 @@ function ChatMessage({ message, isHighlighted, onSourceClick }) {
               width: '42px',
               height: '42px',
               borderRadius: '50%',
-              background: '#e0e7ff',
+              background: 'var(--dark-selected, #e0e7ff)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               overflow: 'hidden',
-              marginTop: '-4px'
             }}
           >
             <img
@@ -160,28 +159,35 @@ function ChatMessage({ message, isHighlighted, onSourceClick }) {
               height: '42px',
               borderRadius: '50%',
               objectFit: 'cover',
-              marginTop: '-4px',
-              background: '#ffffff',
+              display: 'block',
+              background: 'var(--color-surface)',
               boxShadow: '0 2px 10px rgba(99, 102, 241, 0.12)'
             }}
           />
         )}
       </div>
       
-      <div style={{ flex: 1, maxWidth: '80%', display: 'flex', flexDirection: 'column', alignItems: isUser ? 'flex-end' : 'flex-start' }}>
-        <div style={{ 
+      <div style={{ flex: 1, minWidth: 0, maxWidth: '80%', display: 'flex', flexDirection: 'column', alignItems: isUser ? 'flex-end' : 'flex-start' }}>
+        <div className={message.isError ? "error-message" : undefined} style={{
           background: isUser ? 'var(--primary-light, #e6f0ff)' : 'var(--surface)', 
           border: isUser ? 'none' : '1px solid var(--border)',
-          padding: '16px', 
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          boxSizing: 'border-box',
+          maxWidth: '100%',
+          minHeight: '42px',
+          padding: '6px 14px',
+          overflowWrap: 'anywhere',
           borderRadius: '8px', 
           borderTopRightRadius: isUser ? 0 : '8px',
           borderTopLeftRadius: !isUser ? 0 : '8px',
           fontFamily: 'var(--chat-font-family)',
-          fontSize: '1rem',
+          fontSize: '0.8125rem',
           fontWeight: 400,
           letterSpacing: 0,
-          lineHeight: '1.65',
-          color: '#111827'
+          lineHeight: '1.6',
+          color: 'var(--dark-title, #111827)'
         }}>
           {renderMessageContent(message.content)}
         </div>
