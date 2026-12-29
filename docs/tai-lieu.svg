@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 370" role="img" aria-labelledby="t">
+<title id="t">Từ lúc chọn tệp đến khi có bản tóm tắt</title>
+<defs><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path fill="#536582" d="M0 0L6 3L0 6Z"/></marker></defs>
+<rect width="960" height="370" rx="18" fill="#f1f5fb"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#142b49">
+<text x="36" y="47" font-size="24" font-weight="700">Từ lúc chọn tệp đến khi có bản tóm tắt</text>
+<path d="M296 125H347" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M611 125H662" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M795 173V235" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M664 285H613" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M349 285H298" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<g transform="translate(165 125)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#2454a3" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#2454a3">1   Chọn môn và tệp</text><text y="24" font-size="16">POST /api/documents/upload</text></g>
+<g transform="translate(480 125)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#2454a3" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#2454a3">2   Kiểm tra dung lượng</text><text y="24" font-size="16">Tệp gốc và bản PDF</text></g>
+<g transform="translate(795 125)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#2454a3" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#2454a3">3   Ghi tệp</text><text y="24" font-size="16">Supabase hoặc R2</text></g>
+<g transform="translate(795 285)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#007364" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#007364">4   Lưu Document</text><text y="24" font-size="16">PostgreSQL · PENDING</text></g>
+<g transform="translate(480 285)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#774299" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#774299">5   Sau khi commit</text><text y="24" font-size="16">Chạy tóm tắt ở nền</text></g>
+<g transform="translate(165 285)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#774299" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#774299">6   Cập nhật kết quả</text><text y="24" font-size="16">COMPLETED hoặc FAILED</text></g>
+</g></svg>

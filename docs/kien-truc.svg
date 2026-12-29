@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 370" role="img" aria-labelledby="t">
+<title id="t">AI Study Hub   /   Dịch vụ và dữ liệu</title>
+<defs><marker id="a" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path fill="#536582" d="M0 0L6 3L0 6Z"/></marker></defs>
+<rect width="960" height="370" rx="18" fill="#f1f5fb"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#142b49">
+<text x="36" y="47" font-size="24" font-weight="700">AI Study Hub   /   Dịch vụ và dữ liệu</text>
+<path d="M296 125H347" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M611 125H662" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M410 173V202H165V235" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M480 173V235" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<path d="M550 173V202H795V235" stroke="#536582" stroke-width="2.5" fill="none" marker-end="url(#a)"/>
+<g transform="translate(165 125)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#2454a3" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#2454a3">React · 5173</text><text y="24" font-size="16">Giao diện sinh viên, admin</text></g>
+<g transform="translate(480 125)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#2454a3" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#2454a3">Spring Boot · 8080</text><text y="24" font-size="16">API, quyền và hạn mức</text></g>
+<g transform="translate(795 125)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#774299" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#774299">FastAPI · 8000</text><text y="24" font-size="16">Gọi mô hình AI</text></g>
+<g transform="translate(165 285)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#007364" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#007364">PostgreSQL 18+</text><text y="24" font-size="16">Tài khoản, học liệu, kết quả</text></g>
+<g transform="translate(480 285)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#007364" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#007364">Supabase hoặc R2</text><text y="24" font-size="16">Nội dung tệp</text></g>
+<g transform="translate(795 285)" text-anchor="middle"><rect width="260" height="94" x="-130" y="-47" rx="13" fill="white" stroke="#007364" stroke-width="2"/><text y="-4" font-size="20" font-weight="700" fill="#007364">payOS</text><text y="24" font-size="16">Liên kết và trạng thái đơn</text></g>
+</g></svg>
