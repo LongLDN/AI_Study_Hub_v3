@@ -23,6 +23,7 @@ public class SemesterService {
     private final SubjectRepository subjectRepository;
     private final DocumentRepository documentRepository;
     private final JdbcTemplate jdbcTemplate;
+    private final LibraryPlacementService placements;
 
     // Trước đây chỗ này có cache 5 phút tự viết tay, nhưng không có nơi nào xoá cache
     // khi môn học hoặc học kỳ thay đổi. Hậu quả: admin sửa chương trình học xong thì
@@ -33,7 +34,7 @@ public class SemesterService {
     /** Lấy danh sách (semester_id -> List<subject_id>) từ SEMESTER_SUBJECT (link phụ) */
     private Map<Integer, List<Integer>> loadLinkedSubjectIds() {
         Map<Integer, List<Integer>> result = new HashMap<>();
-        jdbcTemplate.query("SELECT semester_id, subject_id FROM dbo.SEMESTER_SUBJECT", rs -> {
+        jdbcTemplate.query("SELECT semester_id, subject_id FROM SEMESTER_SUBJECT", rs -> {
             result.computeIfAbsent(rs.getInt("semester_id"), k -> new ArrayList<>())
                   .add(rs.getInt("subject_id"));
         });
@@ -71,13 +72,19 @@ public class SemesterService {
                                 stats -> stats,
                                 (existing, replacement) -> existing)); // Handle duplicates if any
 
-        Map<Integer, List<Subject>> subjectsBySemester = subjectRepository.findAll()
-                .stream()
-                .collect(Collectors.groupingBy(Subject::getSemesterId));
+        var semesters = semesterRepository.findAll();
+        var courses = subjectRepository.findAll();
+        var catalog = placements.resolve(semesters, courses);
+        var byId = courses.stream().collect(Collectors.toMap(Subject::getSubjectId, s -> s));
+        Map<Integer, List<Subject>> subjectsBySemester = new HashMap<>();
+        for (var row : catalog.rows()) {
+            int groupId = catalog.semesterIds().get(row.effective());
+            subjectsBySemester.computeIfAbsent(groupId, key -> new ArrayList<>()).add(byId.get(row.subjectId()));
+        }
 
-        mergeLinkedSubjects(subjectsBySemester);
-
-        List<SemesterResponse> response = semesterRepository.findAll().stream().map(sem -> {
+        List<SemesterResponse> response = semesters.stream()
+                .filter(sem -> subjectsBySemester.containsKey(sem.getSemesterId()))
+                .map(sem -> {
             SemesterResponse res = new SemesterResponse();
             res.setSemesterId(sem.getSemesterId());
             res.setSemesterName(sem.getSemesterName());
@@ -113,6 +120,35 @@ public class SemesterService {
         return response;
     }
 
+    public List<SemesterResponse> byIntake(Integer major, int intake, int user) {
+        var catalog = getAllSemesters().stream().flatMap(s -> s.getSubjects().stream())
+                .collect(Collectors.toMap(SubjectResponse::getSubjectId, s -> s));
+        Map<Integer,SemesterResponse> groups = new java.util.LinkedHashMap<>();
+        jdbcTemplate.query("""
+                SELECT sm.semester_id, sm.semester_name, cs.elective, a.kind,
+                       COALESCE(a.replacement_id,cs.subject_id) AS course_id
+                FROM INTAKE i JOIN CURRICULUM_SUBJECT cs ON cs.curriculum_id=i.curriculum_id
+                LEFT JOIN STUDY_ADJUSTMENT a ON a.intake_id=i.intake_id AND a.subject_id=cs.subject_id
+                    AND a.user_id=? AND EXISTS(SELECT 1 FROM \"user\" u WHERE u.user_id=a.user_id AND u.intake_id=i.intake_id)
+                JOIN SEMESTER sm ON sm.semester_id=COALESCE(a.semester_id,cs.semester_id)
+                WHERE i.intake_id=? AND i.major_id=? ORDER BY sm.semester_id,cs.subject_id
+                """, rs -> {
+            int id = rs.getInt("semester_id");
+            var group = groups.computeIfAbsent(id, key -> new SemesterResponse());
+            group.setSemesterId(id);
+            group.setSemesterName(rs.getString("semester_name"));
+            if (group.getSubjects()==null) group.setSubjects(new ArrayList<>());
+            var course = catalog.get(rs.getInt("course_id"));
+            if (course != null) {
+                course.setElective(rs.getBoolean("elective"));
+                course.setAdjustment(rs.getString("kind"));
+                group.getSubjects().add(course);
+            }
+        }, user,intake,major);
+        if (groups.isEmpty()) throw new com.aistudyhub.exception.BadRequestException("Invalid intake for this major.");
+        return new ArrayList<>(groups.values());
+    }
+
     public List<SemesterResponse> getSemestersByMajor(Integer majorId) {
         if (majorId == null || majorId <= 0) {
             return getAllSemesters();
@@ -130,10 +166,34 @@ public class SemesterService {
                 .collect(Collectors.groupingBy(Subject::getSemesterId));
         mergeLinkedSubjects(subjectsBySemester);
 
+        // Include archived versions in the major-wide library. Prefer the original
+        // placement, then the earliest semester for courses added through a version.
+        var coursesById = subjectsBySemester.values().stream().flatMap(List::stream)
+                .collect(Collectors.toMap(Subject::getSubjectId, s -> s, (a,b) -> a));
+        var versionLinks = jdbcTemplate.queryForList("""
+                SELECT DISTINCT cs.subject_id,cs.semester_id FROM CURRICULUM_SUBJECT cs
+                JOIN CURRICULUM c ON c.curriculum_id=cs.curriculum_id
+                WHERE c.major_id=? AND c.status<>'DRAFT'
+                """, majorId);
+
         List<Semester> filteredSemesters = semesterRepository.findAll().stream()
                 .filter(sem -> sem.getMajorId() == null || sem.getMajorId().equals(majorId))
                 .collect(Collectors.toList());
 
+        var seen = new java.util.HashSet<Integer>();
+        filteredSemesters.sort(java.util.Comparator.comparing(Semester::getSemesterName, LibraryPlacementService.ORDER)
+                .thenComparing(Semester::getSemesterId));
+        for (var sem : filteredSemesters) {
+            subjectsBySemester.computeIfAbsent(sem.getSemesterId(), key -> new ArrayList<>())
+                    .removeIf(course -> !seen.add(course.getSubjectId()));
+        }
+        for (var sem : filteredSemesters) {
+            for (var link : versionLinks) {
+                var course = coursesById.get(link.get("subject_id"));
+                if (sem.getSemesterId().equals(link.get("semester_id")) && course != null && seen.add(course.getSubjectId()))
+                    subjectsBySemester.get(sem.getSemesterId()).add(course);
+            }
+        }
         return filteredSemesters.stream().map(sem -> {
             SemesterResponse res = new SemesterResponse();
             res.setSemesterId(sem.getSemesterId());

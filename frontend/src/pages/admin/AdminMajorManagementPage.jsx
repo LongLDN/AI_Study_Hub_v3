@@ -1,5 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import AdminPageHeader from '../../components/admin/AdminPageHeader';
+import Curricula from '../../components/admin/Curricula';
+import AdminMetricCard from '../../components/admin/AdminMetricCard';
+import { GraduationCap, CalendarDays, BookOpen, Files, Plus, Pencil, Trash2 } from 'lucide-react';
+import AdminTable from '../../components/admin/AdminTable';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { adminService } from '../../services/adminService';
 
 const ITEMS_PER_PAGE = 8;
@@ -19,6 +24,7 @@ function formatDateTime(value) {
 }
 
 export default function AdminMajorManagementPage() {
+  const [params,setParams] = useSearchParams();
   const navigate = useNavigate();
   const [majors, setMajors] = useState([]);
   const [search, setSearch] = useState('');
@@ -39,10 +45,6 @@ export default function AdminMajorManagementPage() {
   const [majorSemesters, setMajorSemesters] = useState([]);
   const [loadingSemesters, setLoadingSemesters] = useState(false);
 
-  // Action Menu dropdown
-  const [openMenuId, setOpenMenuId] = useState(null);
-  const menuRef = useRef(null);
-
   const loadMajors = async () => {
     try {
       setIsLoading(true);
@@ -60,19 +62,6 @@ export default function AdminMajorManagementPage() {
   useEffect(() => {
     loadMajors();
   }, []);
-
-  // Close dropdown on click outside
-  useEffect(() => {
-    function handleClickOutside(e) {
-      if (menuRef.current && !menuRef.current.contains(e.target)) {
-        setOpenMenuId(null);
-      }
-    }
-    if (openMenuId !== null) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [openMenuId]);
 
   // Prevent background scrolling when modal is open
   useEffect(() => {
@@ -143,7 +132,6 @@ export default function AdminMajorManagementPage() {
   };
 
   const handleOpenEdit = (major) => {
-    setOpenMenuId(null);
     setError('');
     setEditMajor(major);
     setEditForm({
@@ -169,7 +157,6 @@ export default function AdminMajorManagementPage() {
   };
 
   const handleOpenDelete = (major) => {
-    setOpenMenuId(null);
     setError('');
     setDeleteMajor(major);
   };
@@ -190,7 +177,6 @@ export default function AdminMajorManagementPage() {
   };
 
   const handleOpenViewSemesters = async (major) => {
-    setOpenMenuId(null);
     setViewMajor(major);
     setMajorSemesters([]);
     setLoadingSemesters(true);
@@ -204,70 +190,54 @@ export default function AdminMajorManagementPage() {
     }
   };
 
+  if (params.has('curricula')) return <div className="admin-page">
+    <Curricula majors={majors} fromMajor close={() => {
+      setParams({});
+      loadMajors();
+    }} />
+  </div>;
+
   return (
-    <div className="lib-page">
-      {/* Header */}
-      <div className="lib-header">
-        <h1 className="lib-title">Major Management</h1>
-        <p className="lib-subtitle">
-          Manage academic majors, descriptions, linked semesters, subjects, and study materials.
-        </p>
-      </div>
-
-      {/* Stat Cards */}
-      <div className="lib-stats-row">
-        <div className="lib-stat-card">
-          <div className="lib-stat-label">Total Majors</div>
-          <div className="lib-stat-value">{majors.length}</div>
-        </div>
-        <div className="lib-stat-card">
-          <div className="lib-stat-label">Total Semesters</div>
-          <div className="lib-stat-value">{totalSemesters}</div>
-        </div>
-        <div className="lib-stat-card">
-          <div className="lib-stat-label">Total Courses / Subjects</div>
-          <div className="lib-stat-value">{totalSubjects}</div>
-        </div>
-        <div className="lib-stat-card">
-          <div className="lib-stat-label">Total Documents</div>
-          <div className="lib-stat-value">{totalDocs}</div>
-        </div>
-      </div>
-
-      {/* Actions Row */}
-      <div className="lib-actions-row">
-        <div className="lib-search-wrapper">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="lib-search-icon">
-            <circle cx="11" cy="11" r="8" stroke="#8c8a9e" strokeWidth="2" />
-            <path d="m21 21-4.35-4.35" stroke="#8c8a9e" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Search major by name or description..."
-            className="lib-search-input"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-        <button className="lib-create-btn" type="button" onClick={handleOpenCreate}>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style={{ marginRight: 6 }}>
-            <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-          </svg>
-          Create Major
+    <div className="admin-page">
+      <AdminPageHeader title="Major Management"
+        description="Manage majors, semesters, courses, and study materials.">
+        <button className="admin-primary" type="button" onClick={handleOpenCreate}>
+          <Plus size={16} /> Create Major
         </button>
+      </AdminPageHeader>
+
+      <div className="admin-metrics">
+        <AdminMetricCard label="Total Majors" value={majors.length} icon={GraduationCap} />
+        <AdminMetricCard label="Total Semesters" value={totalSemesters} icon={CalendarDays} tone="blue" to="/admin/library" />
+        <AdminMetricCard label="Total Courses" value={totalSubjects} icon={BookOpen} tone="green" to="/admin/library" />
+        <AdminMetricCard label="Total Documents" value={totalDocs} icon={Files} tone="orange" to="/admin/documents" />
       </div>
 
-      {/* Table Card */}
       <div className="lib-table-card">
+        <div className="lib-actions-row">
+          <div className="lib-search-wrapper">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="lib-search-icon">
+              <circle cx="11" cy="11" r="8" stroke="#8c8a9e" strokeWidth="2" />
+              <path d="m21 21-4.35-4.35" stroke="#8c8a9e" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <input
+              type="text"
+              placeholder="Search major by name or description..."
+              className="lib-search-input"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+        </div>
         {error && (
-          <p className="lib-form-hint" style={{ color: '#dc2626', padding: '12px 24px 0' }}>
+          <p className="error-message table-error">
             {error}
           </p>
         )}
-        <table className="lib-table">
+        <AdminTable className="lib-table">
           <thead>
             <tr>
               <th>MAJOR NAME</th>
@@ -282,7 +252,7 @@ export default function AdminMajorManagementPage() {
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: '#8c8a9e' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: 'var(--dark-muted, #8c8a9e)' }}>
                   Loading majors from database...
                 </td>
               </tr>
@@ -295,8 +265,8 @@ export default function AdminMajorManagementPage() {
                         width: '34px',
                         height: '34px',
                         borderRadius: '8px',
-                        background: '#eef2ff',
-                        color: '#6366f1',
+                        background: 'var(--dark-selected, #eef2ff)',
+                        color: 'var(--dark-accent, #6366f1)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -310,7 +280,9 @@ export default function AdminMajorManagementPage() {
                     </div>
                     <div>
                       <div className="lib-row-name" style={{ fontWeight: 600 }}>{row.name}</div>
-                      <div style={{ fontSize: '11px', color: '#9ca3af' }}>ID: #{row.id}</div>
+                      <button type="button" style={{color:'var(--dark-accent, #4f46e5)',fontSize:13,cursor:'pointer'}}
+                        onClick={() => setParams({majorId:String(row.id),curricula:'intakes'})}>Intakes & curricula →</button>
+                      <div style={{ fontSize: '11px', color: 'var(--dark-muted, #9ca3af)' }}>ID: #{row.id}</div>
                     </div>
                   </div>
                 </td>
@@ -329,8 +301,8 @@ export default function AdminMajorManagementPage() {
                       borderRadius: '12px',
                       fontSize: '12px',
                       fontWeight: 600,
-                      background: Number(row.semesters || 0) > 0 ? '#e0e7ff' : '#f3f4f6',
-                      color: Number(row.semesters || 0) > 0 ? '#4338ca' : '#6b7280',
+                      background: Number(row.semesters || 0) > 0 ? 'var(--dark-selected, #e0e7ff)' : 'var(--dark-inset, #f3f4f6)',
+                      color: Number(row.semesters || 0) > 0 ? 'var(--dark-accent, #4338ca)' : 'var(--dark-muted, #6b7280)',
                       border: 'none',
                       cursor: 'pointer',
                     }}
@@ -354,103 +326,29 @@ export default function AdminMajorManagementPage() {
                 </td>
                 <td className="lib-row-muted">{formatDateTime(row.createdAt)}</td>
                 <td style={{ textAlign: 'right' }}>
-                  <div
-                    className="lib-action-wrapper"
-                    ref={openMenuId === row.id ? menuRef : null}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      className="lib-menu-btn"
-                      type="button"
-                      aria-label="More actions"
-                      onClick={() => setOpenMenuId(openMenuId === row.id ? null : row.id)}
-                    >
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                        <circle cx="12" cy="5" r="2" fill="currentColor" />
-                        <circle cx="12" cy="12" r="2" fill="currentColor" />
-                        <circle cx="12" cy="19" r="2" fill="currentColor" />
-                      </svg>
+                  <div className="user-actions-cell">
+                    <button type="button" className="action-btn" title="View Semesters" onClick={() => handleOpenViewSemesters(row)}>
+                      <BookOpen size={17} />
                     </button>
-
-                    {openMenuId === row.id && (
-                      <div className="lib-dropdown">
-                        <button
-                          className="lib-dropdown-item"
-                          type="button"
-                          onClick={() => handleOpenViewSemesters(row)}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          </svg>
-                          View Semesters
-                        </button>
-                        <button
-                          className="lib-dropdown-item"
-                          type="button"
-                          onClick={() => handleOpenEdit(row)}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                            <path
-                              d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3Z"
-                              stroke="#6b7280"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                          Edit
-                        </button>
-                        <button
-                          className="lib-dropdown-item lib-dropdown-item--delete"
-                          type="button"
-                          onClick={() => handleOpenDelete(row)}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                            <polyline
-                              points="3 6 5 6 21 6"
-                              stroke="#ef4444"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                            />
-                            <path
-                              d="M19 6l-1 14H6L5 6"
-                              stroke="#ef4444"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                            <path
-                              d="M10 11v6M14 11v6"
-                              stroke="#ef4444"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                            />
-                            <path
-                              d="M9 6V4h6v2"
-                              stroke="#ef4444"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                            />
-                          </svg>
-                          Delete
-                        </button>
-                      </div>
-                    )}
+                    <button type="button" className="action-btn" title="Edit" onClick={() => handleOpenEdit(row)}>
+                      <Pencil size={17} />
+                    </button>
+                    <button type="button" className="action-btn action-delete" title="Delete" onClick={() => handleOpenDelete(row)}>
+                      <Trash2 size={17} />
+                    </button>
                   </div>
                 </td>
               </tr>
             ))}
             {!isLoading && filteredMajors.length === 0 && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: '#8c8a9e' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: 'var(--dark-muted, #8c8a9e)' }}>
                   {search ? `No majors found matching "${search}"` : 'No majors created yet.'}
                 </td>
               </tr>
             )}
           </tbody>
-        </table>
+        </AdminTable>
 
         {/* Pagination */}
         <div className="lib-pagination">
@@ -504,7 +402,7 @@ export default function AdminMajorManagementPage() {
               Create a new academic major for organizing semesters and subjects.
             </p>
             <div className="lib-modal-divider" />
-            {error && <p className="lib-form-hint" style={{ color: '#dc2626' }}>{error}</p>}
+            {error && <p className="error-message">{error}</p>}
             <div className="lib-form-group">
               <label className="lib-form-label">Major Name *</label>
               <input
@@ -557,7 +455,7 @@ export default function AdminMajorManagementPage() {
               Update the name and description for <strong>{editMajor.name}</strong>.
             </p>
             <div className="lib-modal-divider" />
-            {error && <p className="lib-form-hint" style={{ color: '#dc2626' }}>{error}</p>}
+            {error && <p className="error-message">{error}</p>}
             <div className="lib-form-group">
               <label className="lib-form-label">Major Name *</label>
               <input
@@ -621,7 +519,7 @@ export default function AdminMajorManagementPage() {
               <p className="lib-delete-body">
                 Are you sure you want to delete <strong>{deleteMajor.name}</strong>?
                 {Number(deleteMajor.semesters || 0) > 0 && (
-                  <span style={{ display: 'block', marginTop: 8, color: '#dc2626', fontWeight: 500 }}>
+                  <span style={{ display: 'block', marginTop: 8, color: 'var(--dark-danger, #dc2626)', fontWeight: 500 }}>
                     ⚠️ This major contains {deleteMajor.semesters} semester(s), {deleteMajor.subjects || 0} course(s), and {deleteMajor.docs || 0} document(s). Deleting it will permanently remove all associated records.
                   </span>
                 )}
@@ -670,9 +568,9 @@ export default function AdminMajorManagementPage() {
                 style={{
                   background: 'none',
                   border: 'none',
-                  fontSize: '18px',
+                  fontSize: '15px',
                   cursor: 'pointer',
-                  color: '#9ca3af',
+                  color: 'var(--dark-muted, #9ca3af)',
                   padding: '4px',
                 }}
               >
@@ -683,11 +581,11 @@ export default function AdminMajorManagementPage() {
             <div className="lib-modal-divider" />
 
             {loadingSemesters ? (
-              <div style={{ padding: '24px', textAlign: 'center', color: '#6b7280' }}>
+              <div style={{ padding: '24px', textAlign: 'center', color: 'var(--dark-muted, #6b7280)' }}>
                 Loading semesters...
               </div>
             ) : majorSemesters.length === 0 ? (
-              <div style={{ padding: '24px', textAlign: 'center', color: '#9ca3af' }}>
+              <div style={{ padding: '24px', textAlign: 'center', color: 'var(--dark-muted, #9ca3af)' }}>
                 No semesters found for this major yet.
               </div>
             ) : (
@@ -698,18 +596,18 @@ export default function AdminMajorManagementPage() {
                     style={{
                       padding: '10px 14px',
                       borderRadius: '8px',
-                      background: '#f9fafb',
-                      border: '1px solid #f3f4f6',
+                      background: 'var(--dark-inset, #f9fafb)',
+                      border: '1px solid var(--dark-border, #f3f4f6)',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
                     }}
                   >
                     <div>
-                      <div style={{ fontWeight: 600, color: '#1f2937' }}>
+                      <div style={{ fontWeight: 600, color: 'var(--dark-title, #1f2937)' }}>
                         {sem.name || sem.semesterName}
                       </div>
-                      <div style={{ fontSize: '12px', color: '#6b7280' }}>
+                      <div style={{ fontSize: '12px', color: 'var(--dark-muted, #6b7280)' }}>
                         {sem.courses ?? sem.subjects ?? 0} course(s) &bull; {sem.docs ?? 0} doc(s)
                       </div>
                     </div>
@@ -723,8 +621,8 @@ export default function AdminMajorManagementPage() {
                         padding: '4px 10px',
                         fontSize: '12px',
                         fontWeight: 500,
-                        color: '#6366f1',
-                        background: '#eef2ff',
+                        color: 'var(--dark-accent, #6366f1)',
+                        background: 'var(--dark-selected, #eef2ff)',
                         border: 'none',
                         borderRadius: '6px',
                         cursor: 'pointer',
@@ -741,7 +639,7 @@ export default function AdminMajorManagementPage() {
 
             <div className="lib-modal-footer">
               <button
-                className="lib-modal-cancel-btn"
+                className="lib-modal-cancel-btn compact-close"
                 type="button"
                 onClick={() => setViewMajor(null)}
               >

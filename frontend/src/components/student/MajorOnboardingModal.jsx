@@ -41,10 +41,28 @@ const PREPARATION_MAJOR = "Preparation";
 const isPreparation = (major) => major?.majorName === PREPARATION_MAJOR;
 
 export default function MajorOnboardingModal({ isOpen, onClose, onMajorSelected }) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previous; };
+  }, [isOpen]);
+
   const [majors, setMajors] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [intakes, setIntakes] = useState([]);
+  const [intake, setIntake] = useState('');
+  useEffect(() => {
+    let active = true;
+    setIntake('');
+    setIntakes([]);
+    if (selectedId) libraryApi.curriculum(selectedId)
+      .then(data => { if (active) setIntakes(data.intakes ?? []); })
+      .catch(() => { if (active) setIntakes([]); });
+    return () => { active = false; };
+  }, [selectedId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -86,7 +104,7 @@ export default function MajorOnboardingModal({ isOpen, onClose, onMajorSelected 
 
     try {
       setSubmitting(true);
-      const res = await userService.updateMyMajor(selectedId);
+      const res = await userService.updateMyMajor(selectedId, Number(intake) || null);
       const selectedMajor = majors.find((m) => m.majorId === selectedId);
       if (onMajorSelected) {
         onMajorSelected(selectedId, selectedMajor?.majorName || res.majorName);
@@ -110,31 +128,30 @@ export default function MajorOnboardingModal({ isOpen, onClose, onMajorSelected 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg overflow-hidden rounded-3xl bg-[#13131e] border border-indigo-500/30 shadow-2xl shadow-indigo-950/50 p-6 md:p-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-md animate-in fade-in duration-200">
+      <div role="dialog" aria-modal="true" aria-labelledby="major-heading" className="relative flex flex-col max-h-full w-full max-w-lg overflow-hidden rounded-3xl bg-[#13131e] border border-indigo-500/30 shadow-2xl shadow-indigo-950/50 p-4 sm:p-6">
         {/* Không có nút đóng: modal chặn cứng cho tới khi chọn xong ngành. */}
 
         {/* Glow Effects */}
         <div className="absolute -top-24 -right-24 w-48 h-48 bg-indigo-500/20 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-24 -left-24 w-48 h-48 bg-purple-500/20 rounded-full blur-3xl pointer-events-none" />
 
-        <div className="relative z-10">
+        <div className="relative z-10 flex flex-col min-h-0 overflow-y-auto overscroll-contain [color-scheme:dark] text-slate-200">
           {/* Header Icon */}
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 mb-5 shadow-lg shadow-indigo-500/10">
+          <div className="hidden sm:[@media(min-height:800px)]:flex shrink-0 items-center justify-center w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 mb-5 shadow-lg shadow-indigo-500/10">
             <GraduationCapIcon className="w-7 h-7" />
           </div>
 
-          <div className="flex items-center gap-2 mb-1 text-xs font-semibold uppercase tracking-wider text-indigo-400">
+          <div className="hidden sm:flex items-center gap-2 mb-1 text-xs font-semibold uppercase tracking-wider text-indigo-400">
             <SparklesIcon className="w-3.5 h-3.5" /> Welcome to AI Study Hub!
           </div>
 
-          <h2 className="text-2xl font-bold text-white mb-2">
+          <h2 id="major-heading" className="text-xl sm:text-2xl font-bold text-white mb-2">
             Select Your Academic Major
           </h2>
-          <p className="text-sm text-slate-400 mb-6 leading-relaxed">
-            Choose your current major so we can personalize your learning path, show relevant courses, and filter semesters automatically.
-            Still in the preparation semester? Pick <span className="text-slate-200 font-medium">Preparation</span> — you can switch to your
-            specialization from your profile once you finish it.
+          <p className="text-sm text-slate-400 mb-3">
+            Choose your major and entry cohort to see your curriculum. Still in your preparation semester?
+            Select <span className="text-slate-200 font-medium">Preparation</span> and update your major later in Profile.
           </p>
 
           {loading ? (
@@ -157,24 +174,22 @@ export default function MajorOnboardingModal({ isOpen, onClose, onMajorSelected 
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-3">
-              {/* Mỗi mục cao hơn từ khi mô tả được xuống dòng đầy đủ, nới vùng cuộn
-                  để vẫn thấy được vài lựa chọn cùng lúc thay vì mỗi lần một cái. */}
-              <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1 custom-scrollbar">
+            <form onSubmit={handleSubmit} className="flex flex-col min-h-0 gap-3">
+              <div className="min-h-24 max-h-80 overflow-y-auto space-y-2.5 pr-1 custom-scrollbar">
                 {majors.map((m) => {
                   const isSelected = selectedId === m.majorId;
                   return (
                     <div
                       key={m.majorId}
                       onClick={() => setSelectedId(m.majorId)}
-                      className={`group cursor-pointer p-4 rounded-2xl border transition-all duration-200 flex items-center justify-between ${
+                      className={`group cursor-pointer p-3 sm:p-4 [overflow-wrap:anywhere] rounded-2xl border transition-all duration-200 flex items-center justify-between ${
                         isSelected
                           ? "bg-indigo-600/20 border-indigo-500/80 shadow-md shadow-indigo-500/10 text-white"
                           : "bg-white/5 border-white/10 hover:border-indigo-500/40 text-slate-300 hover:text-white"
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-sm">{m.majorName}</span>
                           {/* Nhãn để người mới nhận ra ngay đâu là lựa chọn dành cho mình,
                               thay vì phải đọc hết danh sách chuyên ngành rồi đoán. */}
@@ -201,11 +216,25 @@ export default function MajorOnboardingModal({ isOpen, onClose, onMajorSelected 
                 })}
               </div>
 
-              <div className="pt-4 flex items-center justify-end gap-3 border-t border-white/10 mt-6">
+              {intakes.length > 0 && (
+                <label className="grid shrink-0 gap-1 text-sm font-medium text-slate-200">
+                  Entry cohort
+                  <select className="w-full min-w-0 rounded-xl bg-slate-800 text-white p-3"
+                    value={intake} onChange={e => setIntake(e.target.value)}>
+                    <option value="">Choose cohort later in Profile</option>
+                    {intakes.map(i => (
+                      <option key={i.id} value={i.id}>
+                        {i.cohort} · {i.season} {i.entryYear}{i.status === 'ARCHIVED' ? ' (archived)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="pt-3 flex items-center justify-end gap-3 border-t border-white/10">
                 <button
                   type="submit"
                   disabled={submitting || !selectedId}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white shadow-lg shadow-indigo-500/25 transition-all duration-200 disabled:opacity-50"
+                  className="inline-flex items-center justify-center w-full sm:w-auto gap-2 px-3 sm:px-6 py-2.5 rounded-xl text-sm font-semibold bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white shadow-lg shadow-indigo-500/25 transition-all duration-200 disabled:opacity-50"
                 >
                   {submitting ? "Saving..." : "Confirm & Continue"}
                   <ArrowRightIcon className="w-4 h-4" />

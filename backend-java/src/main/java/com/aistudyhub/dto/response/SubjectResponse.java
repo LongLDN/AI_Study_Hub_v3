@@ -3,6 +3,8 @@ import lombok.Data;
 @Data
 public class SubjectResponse {
     private Integer subjectId;
+    private Boolean elective;
+    private String adjustment;
     private String subjectCode;
     private String subjectName;
     private String description;

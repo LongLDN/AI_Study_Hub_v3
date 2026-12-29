@@ -18,7 +18,7 @@ public class MajorController {
     public ResponseEntity<List<Map<String, Object>>> getAllMajors() {
         List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT major_id, major_name, description
-                FROM dbo.MAJOR
+                FROM MAJOR
                 ORDER BY major_name ASC
                 """);
 

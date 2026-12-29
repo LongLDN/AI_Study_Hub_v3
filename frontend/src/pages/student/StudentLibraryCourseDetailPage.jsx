@@ -1,9 +1,9 @@
-﻿import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useState, useMemo, useEffect } from "react";
 import DocumentActionMenu from "../../components/common/DocumentActionMenu";
-import ConfirmDialog from "../../components/common/ConfirmDialog";
+import ConfirmModal from "../../components/common/ConfirmModal";
 import EditDocumentModal from "../../components/common/EditDocumentModal";
-import { documentApi, semesterApi } from "../../services/libraryApi";
+import { documentApi, libraryApi } from "../../services/libraryApi";
 import ShareDocumentModal from "../../components/common/ShareDocumentModal";
 import LibraryUploadModal from "../../components/student/LibraryUploadModal";
 import { useHistoryContext } from "../../hooks/useHistory";
@@ -182,7 +182,7 @@ function TrashModal({ onClose, onChanged }) {
         </div>
 
         {error && (
-          <div className="mx-6 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+          <div className="error-message mx-6 mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
             {error}
           </div>
         )}
@@ -280,8 +280,8 @@ function TrashModal({ onClose, onChanged }) {
       </div>
 
       {purgeTarget && (
-        <ConfirmDialog
-          type="delete"
+        <ConfirmModal
+          danger
           title="Delete permanently?"
           fileName={purgeTarget.title || purgeTarget.documentName}
           onCancel={() => setPurgeTarget(null)}
@@ -438,13 +438,18 @@ export default function StudentLibraryCourseDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const params = useParams();
-  const routeSubjectName = params.courseId ? decodeURIComponent(params.courseId) : "";
+  const routeSubjectName = params.courseId || "";
   const stateSubject = location.state || {};
   const subjectName = stateSubject.subjectName || routeSubjectName;
-  const stateSubjectId = Number(stateSubject.subjectId);
+  const stateSubjectId = stateSubject.subjectName === routeSubjectName
+    ? Number(stateSubject.subjectId)
+    : NaN;
+  const stateSubjectCode = stateSubject.subjectCode;
+  const stateSemesterName = stateSubject.semesterName || "My Library";
 
-  const [subjectId, setSubjectId] = useState(null);
-  const [semesterName, setSemesterName] = useState(stateSubject.semesterName || "My Library");
+  const [currentCourse, setCurrentCourse] = useState(null);
+  const subjectId = currentCourse?.subjectId;
+  const [semesterName, setSemesterName] = useState(stateSemesterName);
   const historyCtx = useHistoryContext();
 
   useEffect(() => {
@@ -487,44 +492,58 @@ export default function StudentLibraryCourseDetailPage() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
+    setCurrentCourse(null);
     setError("");
-    semesterApi.getAll().then((data) => {
-      for (const sem of data) {
-        const found = sem.subjects?.find((s) => (
-          Number.isFinite(stateSubjectId)
-            ? Number(s.subjectId) === stateSubjectId
-            : s.subjectName === subjectName
-        ));
-        if (found) {
-          setSubjectId(found.subjectId);
-          setSemesterName(sem.semesterName);
-          documentApi
-            .getBySubject(found.subjectId)
-            .then((docs) => {
-              const currentCourseDocs = (Array.isArray(docs) ? docs : []).filter(
-                (doc) => !isMockSeedDocument(doc),
-              );
-              setDocs(currentCourseDocs);
-            })
-            .catch(() => {
-              setDocs([]);
-              setError("Could not load documents for this course.");
-            })
-            .finally(() => {
-              setLoading(false);
-            });
-          return;
-        }
+    setDocs([]);
+    setSemesterName(stateSemesterName);
+
+    async function loadCourse() {
+      if (Number.isInteger(stateSubjectId) && stateSubjectId > 0) {
+        return {
+          subjectId: stateSubjectId,
+          subjectName,
+          subjectCode: stateSubjectCode,
+          semesterName: stateSemesterName,
+        };
       }
-      setDocs([]);
-      setLoading(false);
-    }).catch(() => {
-      setDocs([]);
-      setLoading(false);
-      setError("Could not load this course.");
-    });
-  }, [stateSubjectId, subjectName, userId]);
+
+      const data = await libraryApi.getOverview(userId);
+      for (const semester of data.semesters ?? []) {
+        const match = semester.subjects?.find((subject) => subject.subjectName === subjectName);
+        if (match) return { ...match, semesterName: semester.semesterName };
+      }
+      return null;
+    }
+
+    async function load() {
+      try {
+        const course = await loadCourse();
+        if (cancelled || !course) return;
+
+        setCurrentCourse(course);
+        setSemesterName(course.semesterName);
+        try {
+          const documents = await documentApi.getBySubject(course.subjectId);
+          if (!cancelled) {
+            setDocs((Array.isArray(documents) ? documents : []).filter(
+              (doc) => !isMockSeedDocument(doc),
+            ));
+          }
+        } catch {
+          if (!cancelled) setError("Could not load documents for this course.");
+        }
+      } catch {
+        if (!cancelled) setError("Could not load this course.");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    load();
+    return () => { cancelled = true; };
+  }, [stateSubjectId, stateSubjectCode, stateSemesterName, subjectName, userId]);
 
   useEffect(() => {
     if (!previewDoc?.documentId || !canEmbedPreview(previewDoc.documentType)) {
@@ -683,7 +702,7 @@ export default function StudentLibraryCourseDetailPage() {
   }
 
   return (
-    <div className="p-7 bg-gray-50">
+    <div className="student-stack p-7 bg-gray-50">
       {notice && (
         <VisibilityNoticeModal
           title={notice.title}
@@ -692,13 +711,20 @@ export default function StudentLibraryCourseDetailPage() {
         />
       )}
 
-      {showUpload && (
+      {showUpload && currentCourse && (
         <LibraryUploadModal
-          subjectId={subjectId}
+          currentCourse={currentCourse}
           onClose={() => setShowUpload(false)}
-          onUploaded={(newDoc) => {
-            setDocs((prev) => [newDoc, ...prev]);
+          onUploaded={(newDoc, destination) => {
             setShowUpload(false);
+            setPage(1);
+            if (destination.subjectId !== subjectId) {
+              navigate("/student/library/" + encodeURIComponent(destination.subjectName), {
+                state: destination,
+              });
+              return;
+            }
+            setDocs((prev) => [newDoc, ...prev]);
           }}
         />
       )}
@@ -733,14 +759,14 @@ export default function StudentLibraryCourseDetailPage() {
         />
       )}
 
-      {error && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">
+      {error && docs.length > 0 && (
+        <div className="error-message mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
           {error}
         </div>
       )}
 
       {/* Breadcrumb */}
-      <div className="flex items-center gap-1.5 text-sm text-gray-400 mb-2">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-sm text-gray-400">
         <button
           onClick={() => navigate("/student/library")}
           className="hover:text-indigo-600 transition-colors"
@@ -750,7 +776,7 @@ export default function StudentLibraryCourseDetailPage() {
         <span>/</span>
         <span>{semesterName}</span>
         <span>/</span>
-        <span className="text-indigo-600 font-medium">{subjectName}</span>
+        <span className="min-w-0 font-medium text-indigo-600 wrap-anywhere">{subjectName}</span>
       </div>
 
       <button
@@ -770,11 +796,11 @@ export default function StudentLibraryCourseDetailPage() {
         Back to All Courses
       </button>
 
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-3xl font-black text-gray-900 tracking-tight">
+      <div className="mb-6 flex flex-col items-start gap-3 md:flex-row md:items-center md:justify-between">
+        <h1 className="min-w-0 text-2xl leading-tight font-black tracking-tight text-gray-900 wrap-anywhere md:flex-1 md:text-3xl">
           {subjectName}
         </h1>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
         <button
           onClick={() => setShowTrash(true)}
           className="flex items-center gap-2 px-4 py-2.5 border border-gray-200 bg-white hover:bg-gray-100 text-gray-700 text-sm font-semibold rounded-xl transition-colors"
@@ -799,7 +825,8 @@ export default function StudentLibraryCourseDetailPage() {
         </button>
         <button
           onClick={() => setShowUpload(true)}
-          className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-colors"
+          disabled={loading || !currentCourse}
+          className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-colors disabled:opacity-50"
         >
           <svg
             width="16"
@@ -819,7 +846,7 @@ export default function StudentLibraryCourseDetailPage() {
       </div>
 
       {/* Document table */}
-      <div className="bg-white border border-gray-200 rounded-2xl">
+      <div className="student-stack bg-white border border-gray-200 rounded-2xl">
         <div className="grid grid-cols-[1fr_220px_80px_60px] px-6 py-3.5 bg-indigo-50 border-b border-indigo-100">
           {["FILES", "VISIBILITY", "SIZE", ""].map((h, i) => (
             <span
@@ -832,9 +859,15 @@ export default function StudentLibraryCourseDetailPage() {
         </div>
 
         {loading ? (
-          <div className="p-10 text-center text-gray-400">Loading...</div>
+          <div className="student-state text-gray-400">Loading...</div>
+        ) : error && !docs.length ? (
+          <div className="student-state error-message" role="alert">{error}</div>
+        ) : !currentCourse ? (
+          <div className="student-state text-gray-500" role="status">
+            This course is unavailable. Return to My Library to choose another course.
+          </div>
         ) : docs.length === 0 ? (
-          <div className="p-10 text-center text-gray-400">
+          <div className="student-state text-gray-400">
             No documents yet. Upload your first document!
           </div>
         ) : (
@@ -929,8 +962,8 @@ export default function StudentLibraryCourseDetailPage() {
                         display: "inline-block",
                         padding: "3px 8px",
                         borderRadius: 5,
-                        background: "#eef2ff",
-                        color: "#4f46e5",
+                        background: "var(--dark-selected, #eef2ff)",
+                        color: "var(--dark-accent, #4f46e5)",
                         fontSize: 10,
                         fontWeight: 800,
                       }}
@@ -952,7 +985,7 @@ export default function StudentLibraryCourseDetailPage() {
                     <iframe className="dm-preview-frame" title={`Preview ${previewDoc.title || previewDoc.documentName}`} src={previewUrl} />
                   ) : (
                     <div className="dm-preview-thumb">
-                      <p>{previewError || "Loading preview..."}</p>
+                      <p className={previewError ? "error-message" : undefined}>{previewError || "Loading preview..."}</p>
                     </div>
                   )
                 ) : (
@@ -994,8 +1027,8 @@ export default function StudentLibraryCourseDetailPage() {
       )}
 
       {dialog && (
-        <ConfirmDialog
-          type="delete"
+        <ConfirmModal
+          danger
           title="Delete document?"
           fileName={dialog.doc.title}
           onCancel={() => setDialog(null)}
@@ -1006,7 +1039,7 @@ export default function StudentLibraryCourseDetailPage() {
 
       {totalPages > 1 && (
         <div className="flex items-center justify-center gap-2 mt-6">
-          <button
+          <button aria-label="Previous page" title="Previous page"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={safePage === 1}
             className="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
@@ -1045,7 +1078,7 @@ export default function StudentLibraryCourseDetailPage() {
               </button>
             ),
           )}
-          <button
+          <button aria-label="Next page" title="Next page"
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={safePage === totalPages}
             className="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all"

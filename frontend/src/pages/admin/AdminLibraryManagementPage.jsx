@@ -1,10 +1,84 @@
 import { useState, useEffect, useRef } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import AdminPageHeader from '../../components/admin/AdminPageHeader';
+import AdminMetricCard from '../../components/admin/AdminMetricCard';
+import { CalendarDays, FolderOpen, Files, Layers, Plus, Pencil, Trash2 } from 'lucide-react';
+import AdminTable from '../../components/admin/AdminTable';
+import Curricula from '../../components/admin/Curricula';
+import LibraryPlacements from '../../components/admin/LibraryPlacements';
+import { useSearchParams } from 'react-router-dom';
 import { adminService } from '../../services/adminService';
 import { API_BASE_URL as API_BASE } from '../../config/api';
 
 const EMPTY_FORM = { name: '', majorId: '' };
 const EMPTY_COURSE_FORM = { name: '', code: '', description: '', status: 'Active' };
+
+function semesterOrder(name) {
+  const match = String(name || '').match(/\d+/);
+  return match ? parseInt(match[0], 10) : null;
+}
+
+function semesterGroupKey(name) {
+  const num = semesterOrder(name);
+  return num !== null ? `term-${num}` : `name-${String(name || '').trim().toLowerCase()}`;
+}
+
+function groupSemestersByTerm(semesters) {
+  const map = new Map();
+  for (const semester of semesters) {
+    const key = semesterGroupKey(semester.name);
+    const num = semesterOrder(semester.name);
+    const displayName = num !== null ? `Semester ${num}` : semester.name;
+    const storageNum = parseFloat(semester.storage) || 0;
+    if (!map.has(key)) {
+      map.set(key, {
+        ...semester,
+        key,
+        name: displayName,
+        createdAt: semester.createdAt || '',
+        updatedAt: semester.updatedAt || null,
+        courses: semester.courses,
+        docs: semester.docs,
+        storageMb: storageNum,
+        storage: `${storageNum.toFixed(1)} MB`,
+        semesterIds: [semester.id],
+        isGrouped: false,
+      });
+    } else {
+      const entry = map.get(key);
+      entry.semesterIds.push(semester.id);
+      entry.isGrouped = true;
+      entry.courses += semester.courses;
+      entry.docs += semester.docs;
+      entry.storageMb += storageNum;
+      entry.storage = `${entry.storageMb.toFixed(1)} MB`;
+      if (semester.createdAt && (!entry.createdAt || semester.createdAt < entry.createdAt)) {
+        entry.createdAt = semester.createdAt;
+      }
+      if (semester.updatedAt && (!entry.updatedAt || semester.updatedAt > entry.updatedAt)) {
+        entry.updatedAt = semester.updatedAt;
+      }
+    }
+  }
+  return [...map.values()].sort((a, b) => {
+    const numA = semesterOrder(a.name);
+    const numB = semesterOrder(b.name);
+    if (numA !== null && numB !== null) return numA - numB;
+    if (numA !== null) return -1;
+    if (numB !== null) return 1;
+    return a.name.localeCompare(b.name, 'vi');
+  });
+}
+
+async function fetchSemesterCourses(semester) {
+  const ids = semester.semesterIds ?? [semester.id];
+  const lists = await Promise.all(ids.map(id => adminService.getLibraryCourses(id)));
+  const courses = lists.filter(Array.isArray).flat();
+  if (!semester.isGrouped) return courses;
+
+  // A shared course can appear in several majors in the same term.
+  const byId = new Map(courses.map(course => [course.id, course]));
+  return [...byId.values()].sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')));
+}
 
 // /library/semesters returns the course count as `courses`; /majors/{id}/semesters
 // returns the same number as `subjects` and omits `storage`. Normalize both shapes
@@ -62,10 +136,10 @@ function canEmbedPreview(type) {
 function LibraryManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialMajorId = searchParams.get('majorId') || '';
+  const pendingTermKeyRef = useRef(null);
 
   const [search, setSearch]         = useState('');
   const [page, setPage]             = useState(1);
-  const [openMenuId, setOpenMenuId] = useState(null);
   const [editSemester, setEditSemester]     = useState(null);
   const [deleteSemester, setDeleteSemester] = useState(null);
   const [createModal, setCreateModal]           = useState(false);
@@ -74,17 +148,15 @@ function LibraryManagementPage() {
   const [selectedCourse, setSelectedCourse] = useState(null);
   const [selectedCourseDocuments, setSelectedCourseDocuments] = useState([]);
   const [librarySemesters, setLibrarySemesters] = useState([]);
+  const [loadingCourses, setLoadingCourses] = useState(false);
   const [selectedCourses, setSelectedCourses] = useState([]);
   const [createCourseModal, setCreateCourseModal] = useState(false);
+  const [courseSemesterId, setCourseSemesterId] = useState('');
   const [createCourseForm, setCreateCourseForm] = useState(EMPTY_COURSE_FORM);
   const [editCourse, setEditCourse] = useState(null);
   const [editCourseForm, setEditCourseForm] = useState(EMPTY_COURSE_FORM);
   const [deleteCourse, setDeleteCourse] = useState(null);
   const [previewDoc, setPreviewDoc] = useState(null);
-  const [linkCourseModal, setLinkCourseModal] = useState(false);
-  const [linkSearchQuery, setLinkSearchQuery] = useState('');
-  const [linkSearchResults, setLinkSearchResults] = useState([]);
-  const [linkSearching, setLinkSearching] = useState(false);
   const [previewUrl, setPreviewUrl] = useState('');
   const [previewError, setPreviewError] = useState('');
   const [deleteDoc, setDeleteDoc] = useState(null);
@@ -92,21 +164,46 @@ function LibraryManagementPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [majors, setMajors] = useState([]);
   const [selectedMajorId, setSelectedMajorId] = useState(initialMajorId);
+  const [showPlacements, setShowPlacements] = useState(false);
   const [error, setError] = useState('');
-  const menuRef = useRef(null);
 
-  const filtered = librarySemesters
-    .filter(s => s.name.toLowerCase().includes(search.toLowerCase()))
-    .sort((a, b) => {
-      const numA = parseInt(a.name.match(/\d+/)?.[0]);
-      const numB = parseInt(b.name.match(/\d+/)?.[0]);
-      if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
-      if (!isNaN(numA)) return -1;
-      if (!isNaN(numB)) return 1;
-      return a.name.localeCompare(b.name, 'vi');
-    });
+  const displaySemesters = selectedMajorId
+    ? librarySemesters
+        .map(s => ({ ...s, key: `sem-${s.id}`, semesterIds: [s.id], isGrouped: false }))
+        .sort((a, b) => {
+          const numA = semesterOrder(a.name);
+          const numB = semesterOrder(b.name);
+          if (numA !== null && numB !== null) return numA - numB;
+          if (numA !== null) return -1;
+          if (numB !== null) return 1;
+          return a.name.localeCompare(b.name, 'vi');
+        })
+    : groupSemestersByTerm(librarySemesters);
 
-  const ITEMS_PER_PAGE = 8;
+  const courseSemesters = selectedSemester?.isGrouped
+    ? librarySemesters.filter(semester => selectedSemester.semesterIds.includes(semester.id))
+    : [];
+  const targetCourseSemesterId = selectedSemester?.isGrouped
+    ? courseSemesters.find(semester => String(semester.id) === courseSemesterId)?.id
+    : selectedSemester?.id;
+  const courseSemesterPicker = selectedSemester?.isGrouped && (
+    <div className="lib-form-group">
+      <label className="lib-form-label" htmlFor="course-target-semester">Target semester</label>
+      <select id="course-target-semester" className="lib-form-input" value={courseSemesterId}
+        onChange={event => setCourseSemesterId(event.target.value)} disabled={isSaving}>
+        <option value="">Select a semester</option>
+        {courseSemesters.map(semester => (
+          <option key={semester.id} value={semester.id}>
+            {semester.name} · {semester.majorName || 'Shared semester'}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
+  const filtered = displaySemesters.filter(s => s.name.toLowerCase().includes(search.trim().toLowerCase()));
+
+  const ITEMS_PER_PAGE = 12;
   const totalItems = selectedSemester ? selectedCourses.length : filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
   const safePage = Math.min(page, totalPages);
@@ -131,6 +228,11 @@ function LibraryManagementPage() {
 
   const totalCourses = librarySemesters.reduce((sum, semester) => sum + semester.courses, 0);
   const totalDocs = librarySemesters.reduce((sum, semester) => sum + semester.docs, 0);
+  const storageMb = librarySemesters.reduce((sum, semester) => sum + (parseFloat(semester.storage) || 0), 0);
+  const storagePercent = Math.max(0, storageMb / (1024 * 1024) * 100);
+  const storagePercentLabel = storagePercent > 0 && storagePercent < 0.01
+    ? "<0.01%"
+    : `${Number(storagePercent.toFixed(2))}%`;
 
   const loadMajors = async () => {
     try {
@@ -141,7 +243,7 @@ function LibraryManagementPage() {
     }
   };
 
-  const loadSemesters = async (majorId) => {
+  const loadSemesters = async (majorId, keepTermKey = null) => {
     try {
       setIsLoading(true);
       setError('');
@@ -151,10 +253,24 @@ function LibraryManagementPage() {
       } else {
         semesters = await adminService.getLibrarySemesters();
       }
-      setLibrarySemesters((Array.isArray(semesters) ? semesters : []).map(normalizeSemester));
+      const normalized = (Array.isArray(semesters) ? semesters : []).map(normalizeSemester);
+      setLibrarySemesters(normalized);
+      const grouped = majorId
+        ? normalized.map(s => ({ ...s, key: `sem-${s.id}`, semesterIds: [s.id], isGrouped: false }))
+        : groupSemestersByTerm(normalized);
+      if (keepTermKey) {
+        const match = grouped.find(s => semesterGroupKey(s.name) === keepTermKey) || null;
+        if (match) {
+          await loadCourses(match);
+        } else {
+          setSelectedSemester(null);
+          setSelectedCourses([]);
+        }
+        return;
+      }
       setSelectedSemester(current => {
         if (!current) return current;
-        return semesters.find(semester => semester.id === current.id) || null;
+        return grouped.find(s => (current.isGrouped ? s.key === current.key : s.id === current.id)) || null;
       });
     } catch (err) {
       setError(err.message || 'Failed to load semesters.');
@@ -164,35 +280,42 @@ function LibraryManagementPage() {
     }
   };
 
-  const handleSelectMajor = (majorId) => {
+  const handleSelectMajor = (majorId, preserveSemester = false) => {
+    const keepTermKey = preserveSemester && selectedSemester ? semesterGroupKey(selectedSemester.name) : null;
     setSelectedMajorId(majorId);
-    setSelectedSemester(null);
+    if (!keepTermKey) {
+      setSelectedSemester(null);
+      setSelectedCourses([]);
+    }
     setSelectedCourse(null);
     setSelectedCourseDocuments([]);
     setCreateCourseModal(false);
     setPage(1);
 
-    if (majorId) {
-      setSearchParams({ majorId });
-    } else {
-      setSearchParams({});
+    if (String(majorId || '') !== String(initialMajorId || '')) {
+      pendingTermKeyRef.current = keepTermKey;
+      setSearchParams(majorId ? { majorId } : {});
+      return;
     }
 
-    loadSemesters(majorId ? Number(majorId) : null);
+    loadSemesters(majorId ? Number(majorId) : null, keepTermKey);
   };
 
   const loadCourses = async (semester) => {
     try {
+      setLoadingCourses(true);
       setSelectedSemester(semester);
       setSelectedCourse(null);
       setSelectedCourseDocuments([]);
       setCreateCourseModal(false);
       setError('');
-      const courses = await adminService.getLibraryCourses(semester.id);
+      const courses = await fetchSemesterCourses(semester);
       setSelectedCourses(courses);
     } catch (err) {
       setError(err.message);
       setSelectedCourses([]);
+    } finally {
+      setLoadingCourses(false);
     }
   };
 
@@ -211,36 +334,21 @@ function LibraryManagementPage() {
   useEffect(() => {
     loadMajors();
     const urlId = searchParams.get('majorId');
-    if (urlId) {
-      setSelectedMajorId(urlId);
-      loadSemesters(Number(urlId));
-    } else {
-      loadSemesters(null);
-    }
-  }, [searchParams]);
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    function handleClickOutside(e) {
-      if (menuRef.current && !menuRef.current.contains(e.target)) {
-        setOpenMenuId(null);
-      }
-    }
-    if (openMenuId !== null) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [openMenuId]);
+    setSelectedMajorId(urlId || '');
+    const keepTermKey = pendingTermKeyRef.current;
+    pendingTermKeyRef.current = null;
+    loadSemesters(urlId ? Number(urlId) : null, keepTermKey);
+  }, [initialMajorId, searchParams.has('curricula')]);
 
   // Prevent body scroll when any modal open
   useEffect(() => {
-    if (editSemester || deleteSemester || createModal || createCourseModal || linkCourseModal || editCourse || deleteCourse || previewDoc || deleteDoc) {
+    if (editSemester || deleteSemester || createModal || createCourseModal || editCourse || deleteCourse || previewDoc || deleteDoc) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
     }
     return () => { document.body.style.overflow = ''; };
-  }, [editSemester, deleteSemester, createModal, createCourseModal, linkCourseModal, editCourse, deleteCourse, previewDoc, deleteDoc]);
+  }, [editSemester, deleteSemester, createModal, createCourseModal, editCourse, deleteCourse, previewDoc, deleteDoc]);
 
   useEffect(() => {
     if (!previewDoc?.id || !canEmbedPreview(previewDoc.type || previewDoc.documentType)) {
@@ -276,12 +384,10 @@ function LibraryManagementPage() {
   }
 
   function openEdit(row) {
-    setOpenMenuId(null);
     setEditSemester({ ...row });
   }
 
   function openDelete(row) {
-    setOpenMenuId(null);
     setDeleteSemester(row);
   }
 
@@ -330,10 +436,11 @@ function LibraryManagementPage() {
   }
 
   async function handleCreateCourse() {
+    if (!targetCourseSemesterId || isSaving) return;
     try {
       setIsSaving(true);
       setError('');
-      await adminService.createLibraryCourse(selectedSemester.id, createCourseForm);
+      await adminService.createLibraryCourse(targetCourseSemesterId, createCourseForm);
       await loadCourses(selectedSemester);
       await loadSemesters(selectedMajorId ? Number(selectedMajorId) : null);
       setCreateCourseModal(false);
@@ -343,33 +450,6 @@ function LibraryManagementPage() {
     } finally {
       setIsSaving(false);
     }
-  }
-
-  async function handleSearchSubjects() {
-    if (!linkSearchQuery.trim()) return;
-    try { setLinkSearching(true); setError('');
-      const results = await adminService.searchSubjects(linkSearchQuery.trim());
-      setLinkSearchResults(Array.isArray(results) ? results : []);
-    } catch (err) { setError(err.message); } finally { setLinkSearching(false); }
-  }
-
-  async function handleLinkSubject(subjectId) {
-    try { setIsSaving(true); setError('');
-      await adminService.linkSubjectToSemester(selectedSemester.id, subjectId);
-      await loadCourses(selectedSemester);
-      await loadSemesters(selectedMajorId ? Number(selectedMajorId) : null);
-      setLinkCourseModal(false);
-      setLinkSearchQuery('');
-      setLinkSearchResults([]);
-    } catch (err) { setError(err.message); } finally { setIsSaving(false); }
-  }
-
-  async function handleUnlinkSubject(subjectId) {
-    try { setIsSaving(true); setError('');
-      await adminService.unlinkSubjectFromSemester(selectedSemester.id, subjectId);
-      await loadCourses(selectedSemester);
-      await loadSemesters(selectedMajorId ? Number(selectedMajorId) : null);
-    } catch (err) { setError(err.message); } finally { setIsSaving(false); }
   }
 
   function openEditCourse(course) {
@@ -451,7 +531,7 @@ function LibraryManagementPage() {
       setPreviewDoc(current => (current?.id === documentId ? null : current));
       setDeleteDoc(null);
       if (selectedSemester) {
-        const courses = await adminService.getLibraryCourses(selectedSemester.id);
+        const courses = await fetchSemesterCourses(selectedSemester);
         setSelectedCourses(courses);
         setSelectedCourse(current => current ? courses.find(course => course.id === current.id) || current : current);
       }
@@ -470,7 +550,7 @@ function LibraryManagementPage() {
     const courses = selectedCourses;
     if (selectedCourse) {
       return (
-        <div className="lib-page">
+        <div className="admin-page">
           <button className="lib-courses-back" type="button" onClick={() => { setSelectedCourse(null); setSelectedCourseDocuments([]); }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
               <path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -478,10 +558,10 @@ function LibraryManagementPage() {
             Back to Courses
           </button>
 
-          <div className="lib-header">
-            <h1 className="lib-title">{selectedCourse.name} Documents</h1>
-            <p className="lib-subtitle">{selectedSemester.name} / {selectedCourse.code}. Review uploaded documents for this course only.</p>
-          </div>
+          <AdminPageHeader
+            title={`${selectedCourse.name} Documents`}
+            description={`${selectedSemester.name} / ${selectedCourse.code}. Review uploaded documents for this course only.`}
+          />
 
           <div className="lib-courses-stat-card" style={{ width: 220 }}>
             <div className="lib-courses-stat-icon">
@@ -497,8 +577,8 @@ function LibraryManagementPage() {
           </div>
 
           <div className="lib-table-card lib-courses-tbl">
-            {error && <p className="lib-form-hint" style={{ color: '#dc2626', padding: '0 24px' }}>{error}</p>}
-            <table className="lib-table lib-table--courses">
+            {error && <p className="error-message" style={{ padding: '0 24px' }}>{error}</p>}
+            <AdminTable className="lib-table lib-table--courses">
               <thead>
                 <tr>
                   <th>Document</th>
@@ -512,7 +592,7 @@ function LibraryManagementPage() {
               <tbody>
                 {selectedCourseDocuments.length === 0 ? (
                   <tr>
-                    <td colSpan={6} style={{ textAlign: 'center', padding: '36px', color: '#8c8a9e' }}>
+                    <td colSpan={6} style={{ textAlign: 'center', padding: '36px', color: 'var(--dark-muted, #8c8a9e)' }}>
                       No uploaded documents for this course yet.
                     </td>
                   </tr>
@@ -520,7 +600,7 @@ function LibraryManagementPage() {
                   const documentId = doc.documentId || doc.id;
                   const documentType = doc.documentType || doc.type;
                   const documentSize = doc.documentSize ?? (Number(doc.sizeMb || 0) * 1024 * 1024);
-                  const status = doc.visibilityStatus || doc.status || 'PRIVATE';
+                  const status = doc.status;
                   const normalizedDoc = {
                     ...doc,
                     id: documentId,
@@ -546,11 +626,7 @@ function LibraryManagementPage() {
                       <td className="lib-row-muted">{doc.size || formatDocumentSize(documentSize)}</td>
                       <td className="lib-row-muted">{formatDateTime(doc.uploadedAt || doc.createdAt)}</td>
                       <td>
-                        <span className={`lib-status-badge ${
-                          status === 'PUBLIC' ? 'lib-status-active' :
-                          status === 'PENDING_REVIEW' ? 'lib-status-draft' :
-                          'lib-status-archived'
-                        }`}>{status}</span>
+                        {status ? <span className={`lib-status-badge ${status === 'Approved' ? 'lib-status-active' : status === 'Pending' ? 'lib-status-draft' : 'lib-status-archived'}`}>{status}</span> : '—'}
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <button
@@ -591,7 +667,7 @@ function LibraryManagementPage() {
                   );
                 })}
               </tbody>
-            </table>
+            </AdminTable>
           </div>
 
           {previewDoc && (
@@ -615,7 +691,7 @@ function LibraryManagementPage() {
                         <iframe className="dm-preview-frame" title={`Preview ${previewDoc.title || previewDoc.documentName}`} src={previewUrl} />
                       ) : (
                         <div className="dm-preview-thumb">
-                          <p>{previewError || 'Loading preview...'}</p>
+                          <p className={previewError ? "error-message" : undefined}>{previewError || 'Loading preview...'}</p>
                         </div>
                       )
                     ) : (
@@ -636,11 +712,7 @@ function LibraryManagementPage() {
                     </div>
                     <div className="dm-preview-info-row">
                       <span>Status</span>
-                      <span className={`lib-status-badge ${
-                        previewDoc.visibilityStatus === 'PUBLIC' ? 'lib-status-active' :
-                        previewDoc.visibilityStatus === 'PENDING_REVIEW' ? 'lib-status-draft' :
-                        'lib-status-archived'
-                      }`}>{previewDoc.visibilityStatus || previewDoc.status || 'PRIVATE'}</span>
+                      {previewDoc.status ? <span className={`lib-status-badge ${previewDoc.status === 'Approved' ? 'lib-status-active' : previewDoc.status === 'Pending' ? 'lib-status-draft' : 'lib-status-archived'}`}>{previewDoc.status}</span> : '—'}
                     </div>
                     <div className="dm-preview-info-row dm-preview-info-description">
                       <span>Description</span>
@@ -697,7 +769,7 @@ function LibraryManagementPage() {
       );
     }
     return (
-      <div className="lib-page">
+      <div className="admin-page">
         {/* Back link */}
         <button className="lib-courses-back" type="button" onClick={() => { setSelectedSemester(null); setSelectedCourse(null); setSelectedCourseDocuments([]); setSelectedCourses([]); setPage(1); }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
@@ -706,14 +778,12 @@ function LibraryManagementPage() {
           Back to Semesters
         </button>
 
-        {/* Title */}
-        <div className="lib-header">
-          <h1 className="lib-title">{selectedSemester.name} Courses</h1>
-          <p className="lib-subtitle">Manage and review all courses for the current academic term.</p>
-        </div>
+        <AdminPageHeader
+          title={`${selectedSemester.name} Courses`}
+          description="Manage and review all courses for the current academic term."
+        />
 
-        {/* Stat card + Create Course on same row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div className="admin-course-actions">
           <div className="lib-courses-stat-card">
             <div className="lib-courses-stat-icon">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
@@ -727,22 +797,30 @@ function LibraryManagementPage() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              className="lib-outline-btn"
-              type="button"
-              onClick={() => { setLinkSearchQuery(''); setLinkSearchResults([]); setLinkCourseModal(true); }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-              Link Course
-            </button>
+          <div className="admin-course-buttons">
+            <div className="admin-major-filter">
+              <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--dark-muted, #6b7280)', whiteSpace: 'nowrap' }}>Major:</span>
+              <select
+                value={selectedMajorId}
+                onChange={e => handleSelectMajor(e.target.value, true)}
+                className="lib-form-input"
+                aria-label="Filter courses by major"
+              >
+                <option value="">All Majors</option>
+                {majors.map(m => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </select>
+            </div>
             <button
               className="lib-create-btn"
               type="button"
-              onClick={() => setCreateCourseModal(true)}
+              disabled={loadingCourses || isSaving}
+              onClick={() => {
+                setError('');
+                setCourseSemesterId('');
+                setCreateCourseModal(true);
+              }}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                 <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
@@ -754,7 +832,7 @@ function LibraryManagementPage() {
 
         {/* Courses table */}
         <div className="lib-table-card lib-courses-tbl">
-          <table className="lib-table lib-table--courses">
+          <AdminTable className="lib-table lib-table--courses">
             <thead>
               <tr>
                 <th>Course Name</th>
@@ -772,11 +850,6 @@ function LibraryManagementPage() {
                       <div>
                         <button className="lib-course-name" type="button" onClick={() => loadCourseDocuments(course)} style={{ border: 0, background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'left' }}>{course.name}</button>
                         <div className="lib-course-code" style={{ color: course.iconColor }}>{course.code}</div>
-                        {course.linkType === 'linked' && (
-                          <span style={{ display: 'inline-block', marginTop: 4, padding: '1px 8px', borderRadius: 10, fontSize: 11, background: '#fef3c7', color: '#92400e', fontWeight: 500 }}>
-                            shared
-                          </span>
-                        )}
                       </div>
                     </div>
                   </td>
@@ -797,49 +870,45 @@ function LibraryManagementPage() {
                       'lib-status-draft'
                     }`}>{course.status}</span>
                   </td>
-                  <td style={{ textAlign: 'right' }}>
-                    <button className="lib-icon-delete-btn" type="button" aria-label="View course documents" title="View documents" onClick={() => loadCourseDocuments(course)}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
-                        <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2"/>
-                      </svg>
-                    </button>
-                    <button className="lib-icon-delete-btn" type="button" aria-label="Edit course" title="Edit course" onClick={() => openEditCourse(course)} disabled={isSaving} style={{ marginLeft: 8 }}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                        <path d="M12 20h9" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                        <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
-                      </svg>
-                    </button>
-                    <button className="lib-icon-delete-btn" type="button" aria-label="Delete course" title="Delete course" onClick={() => openDeleteCourse(course)} disabled={isSaving} style={{ marginLeft: 8 }}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                        <polyline points="3 6 5 6 21 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                        <path d="M19 6l-1 14H6L5 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                        <path d="M10 11v6M14 11v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
-                        <path d="M9 6V4h6v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
-                    </button>
-                    {course.linkType === 'linked' && (
-                      <button className="lib-icon-delete-btn" type="button" aria-label="Unlink course" title="Unlink from this semester" onClick={() => handleUnlinkSubject(course.id)} disabled={isSaving} style={{ marginLeft: 8, color: '#f59e0b' }}>
+                  <td>
+                    <div className="flex justify-end gap-1">
+                      <button className="action-btn" type="button" aria-label="View course documents" title="View documents" onClick={() => loadCourseDocuments(course)}>
                         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          <line x1="2" y1="2" x2="22" y2="22" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
+                          <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2"/>
                         </svg>
                       </button>
-                    )}
+                      <button className="action-btn" type="button" aria-label="Edit course" title="Edit course" onClick={() => openEditCourse(course)} disabled={isSaving}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                          <path d="M12 20h9" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                          <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
+                        </svg>
+                      </button>
+                      <button className="action-btn action-delete" type="button" aria-label="Delete course" title="Delete course" onClick={() => openDeleteCourse(course)} disabled={isSaving}>
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                          <polyline points="3 6 5 6 21 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                          <path d="M19 6l-1 14H6L5 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                          <path d="M10 11v6M14 11v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                          <path d="M9 6V4h6v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </AdminTable>
+          {!totalItems && <div className="lib-empty-state" role="status">
+            {loadingCourses || isLoading ? 'Loading courses…' : error ? 'Unable to load courses.' : 'No courses yet.'}
+          </div>}
 
           {/* Pagination */}
           <div className="lib-pagination">
             <span className="lib-pagination-info">
-              Showing {(safePage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(safePage * ITEMS_PER_PAGE, totalItems)} of <strong>{totalItems}</strong> entries
+              {totalItems > 0 && <>Showing {(safePage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(safePage * ITEMS_PER_PAGE, totalItems)} of </>}<strong>{totalItems}</strong> entries
             </span>
             <div className="lib-pagination-controls">
-              <button className="lib-page-btn" type="button" disabled={safePage === 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
+              <button className="lib-page-btn" type="button" disabled={safePage === 1} onClick={() => setPage(safePage - 1)}>
                 Previous
               </button>
               {pageNums.map((p, i) =>
@@ -908,7 +977,8 @@ function LibraryManagementPage() {
 
               <div className="lib-modal-divider" />
 
-              {error && <p className="lib-form-hint" style={{ color: '#dc2626' }}>{error}</p>}
+              {error && <p className="error-message">{error}</p>}
+              {courseSemesterPicker}
 
               <div className="lib-form-group">
                 <label className="lib-form-label">Course Name</label>
@@ -962,69 +1032,12 @@ function LibraryManagementPage() {
 
               <div className="lib-modal-footer">
                 <button className="lib-modal-cancel-btn" type="button" onClick={() => setCreateCourseModal(false)}>Cancel</button>
-                <button className="lib-modal-save-btn" type="button" onClick={handleCreateCourse} disabled={isSaving}>
+                <button className="lib-modal-save-btn" type="button" onClick={handleCreateCourse} disabled={isSaving || !targetCourseSemesterId}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                     <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
                   </svg>
                   {isSaving ? 'Creating...' : 'Create Course'}
                 </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Link Course modal */}
-        {linkCourseModal && (
-          <div className="lib-modal-overlay" onClick={() => { setLinkCourseModal(false); setLinkSearchQuery(''); setLinkSearchResults([]); }}>
-            <div className="lib-modal-card lib-modal-edit" onClick={e => e.stopPropagation()}>
-              <h2 className="lib-modal-title">Link Existing Course</h2>
-              <p className="lib-modal-subtitle">Search and link an existing course to <strong>{selectedSemester.name}</strong>.</p>
-
-              <div className="lib-modal-divider" />
-
-              {error && <p className="lib-form-hint" style={{ color: '#dc2626' }}>{error}</p>}
-
-              <div className="lib-form-group" style={{ display: 'flex', gap: 8 }}>
-                <input
-                  className="lib-form-input"
-                  type="text"
-                  placeholder="Search course name or code..."
-                  value={linkSearchQuery}
-                  onChange={e => setLinkSearchQuery(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleSearchSubjects()}
-                  autoFocus
-                />
-                <button className="lib-create-btn" type="button" onClick={handleSearchSubjects} disabled={linkSearching}>
-                  {linkSearching ? 'Searching...' : 'Search'}
-                </button>
-              </div>
-
-              {linkSearchResults.length > 0 && (
-                <div style={{ marginTop: 12 }}>
-                  <p className="lib-form-hint" style={{ marginBottom: 8 }}>{linkSearchResults.length} result(s)</p>
-                  <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
-                    {linkSearchResults.map(subject => (
-                      <div key={subject.id}
-                        style={{ padding: '10px 14px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                        onClick={() => handleLinkSubject(subject.id)}
-                        onMouseOver={e => e.currentTarget.style.background = '#f9fafb'}
-                        onMouseOut={e => e.currentTarget.style.background = 'transparent'}
-                      >
-                        <div>
-                          <div style={{ fontWeight: 600 }}>{subject.name}</div>
-                          <div style={{ fontSize: 12, color: '#6b7280' }}>{subject.code} &middot; {subject.semesterName || 'No semester'}</div>
-                        </div>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                          <path d="M12 5v14M5 12h14" stroke="#6366f1" strokeWidth="2.5" strokeLinecap="round"/>
-                        </svg>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="lib-modal-footer" style={{ marginTop: linkSearchResults.length > 0 ? 0 : 16 }}>
-                <button className="lib-modal-cancel-btn" type="button" onClick={() => { setLinkCourseModal(false); setLinkSearchQuery(''); setLinkSearchResults([]); }}>Cancel</button>
               </div>
             </div>
           </div>
@@ -1038,7 +1051,7 @@ function LibraryManagementPage() {
 
               <div className="lib-modal-divider" />
 
-              {error && <p className="lib-form-hint" style={{ color: '#dc2626' }}>{error}</p>}
+              {error && <p className="error-message">{error}</p>}
 
               <div className="lib-form-group">
                 <label className="lib-form-label">Course Name</label>
@@ -1085,47 +1098,49 @@ function LibraryManagementPage() {
     );
   }
 
+  if (searchParams.has('curricula')) {
+    return <div className="admin-page">
+      <Curricula majors={majors} close={() => setSearchParams(initialMajorId ? {majorId:initialMajorId} : {})} />
+    </div>;
+  }
+
+  if (showPlacements) {
+    return <LibraryPlacements onClose={() => setShowPlacements(false)} />;
+  }
+
   return (
-    <div className="lib-page">
-      {/* Header */}
-      <div className="lib-header">
-        <h1 className="lib-title">Library Management</h1>
-        <p className="lib-subtitle">Manage semesters, course folders, user libraries, uploaded documents, and storage usage across the platform.</p>
+    <div className="admin-page">
+      <AdminPageHeader title="Library Management"
+        description="Organize semesters, course folders, and documents across student libraries.">
+        <button className="admin-primary" type="button" onClick={() => setSearchParams({majorId:selectedMajorId || '',curricula:'versions'})}>
+          <CalendarDays size={16} /> Curricula
+        </button>
+        <button className="admin-primary" type="button" onClick={() => setShowPlacements(true)}>
+          <Layers size={16} /> Course Placement
+        </button>
+        <button className="admin-primary" type="button" onClick={openCreate}>
+          <Plus size={16} /> Create Semester
+        </button>
+      </AdminPageHeader>
+
+      <div className="admin-metrics">
+        <AdminMetricCard label="Total Semesters" value={displaySemesters.length} icon={CalendarDays} tone="blue" />
+        <AdminMetricCard label="Course Folders" value={totalCourses} icon={FolderOpen} tone="green" />
+        <AdminMetricCard label="Total Documents" value={totalDocs} icon={Files} tone="orange" to="/admin/documents" />
+        <AdminMetricCard label="Storage Used" value={`${storageMb.toFixed(1)} MB`} suffix="/ 1 TB" to="/admin/storage">
+          <div
+            className="admin-storage-ring"
+            style={{ "--storage-usage": `${Math.min(storagePercent, 100)}%` }}
+          >
+            <span><span className="sr-only">Used capacity: </span>{storagePercentLabel}</span>
+          </div>
+        </AdminMetricCard>
+        <AdminMetricCard label="Total Items" value={totalCourses + totalDocs} icon={Layers} tone="blue" />
       </div>
 
-      {/* Stat Cards */}
-      <div className="lib-stats-row">
-        <div className="lib-stat-card">
-          <div className="lib-stat-label">Total Semesters</div>
-          <div className="lib-stat-value">{librarySemesters.length}</div>
-        </div>
-        <div className="lib-stat-card">
-          <div className="lib-stat-label">Course Folders</div>
-          <div className="lib-stat-value">{totalCourses}</div>
-        </div>
-        <div className="lib-stat-card">
-          <div className="lib-stat-label">Total Documents</div>
-          <div className="lib-stat-value">{totalDocs}</div>
-        </div>
-        <div className="lib-stat-card lib-stat-card--storage">
-          <div className="lib-stat-label">Storage Used</div>
-          <div className="lib-stat-value lib-stat-value--storage">
-            {librarySemesters.reduce((sum, s) => sum + (parseFloat(s.storage) || 0), 0).toFixed(1)} MB <span className="lib-storage-total">/ 1 TB</span>
-          </div>
-          <div className="lib-storage-bar-bg">
-            <div className="lib-storage-bar-fill" style={{ width: `${Math.min(100, (librarySemesters.reduce((sum, s) => sum + (parseFloat(s.storage) || 0), 0) / (1024 * 1024)) * 100)}%` }} />
-          </div>
-        </div>
-        <div className="lib-stat-card">
-          <div className="lib-stat-label">Total Items</div>
-          <div className="lib-stat-value">{totalCourses + totalDocs}</div>
-        </div>
-      </div>
-
-      {/* Actions Row */}
-      <div className="lib-actions-row">
-        <div style={{ display: 'flex', gap: 12, flex: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-          <div className="lib-search-wrapper" style={{ flex: 1, minWidth: 220 }}>
+      <div className="lib-table-card">
+        <div className="lib-actions-row">
+          <div className="lib-search-wrapper">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" className="lib-search-icon">
               <circle cx="11" cy="11" r="8" stroke="#8c8a9e" strokeWidth="2"/>
               <path d="m21 21-4.35-4.35" stroke="#8c8a9e" strokeWidth="2" strokeLinecap="round"/>
@@ -1135,18 +1150,18 @@ function LibraryManagementPage() {
               placeholder="Search semester..."
               className="lib-search-input"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setPage(1); }}
             />
           </div>
 
           {/* Major Filter Dropdown */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 13, fontWeight: 500, color: '#6b7280', whiteSpace: 'nowrap' }}>Major:</span>
+          <div className="admin-major-filter">
+            <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--dark-muted, #6b7280)', whiteSpace: 'nowrap' }}>Major:</span>
             <select
               value={selectedMajorId}
               onChange={e => handleSelectMajor(e.target.value)}
               className="lib-form-input"
-              style={{ width: 'auto', minWidth: 170, height: 38, padding: '0 10px', fontSize: 13, background: '#fff' }}
+              aria-label="Major"
             >
               <option value="">All Majors</option>
               {majors.map(m => (
@@ -1158,13 +1173,13 @@ function LibraryManagementPage() {
                 type="button"
                 onClick={() => handleSelectMajor('')}
                 style={{
-                  background: '#f3f4f6',
+                  background: 'var(--dark-inset, #f3f4f6)',
                   border: 'none',
                   borderRadius: '6px',
                   padding: '6px 10px',
                   fontSize: '12px',
                   cursor: 'pointer',
-                  color: '#4b5563',
+                  color: 'var(--dark-copy, #4b5563)',
                   fontWeight: 500,
                 }}
                 title="Clear major filter"
@@ -1172,61 +1187,41 @@ function LibraryManagementPage() {
                 Clear
               </button>
             )}
-            <Link
-              to="/admin/majors"
-              style={{
-                fontSize: 12,
-                color: '#6366f1',
-                textDecoration: 'none',
-                fontWeight: 600,
-                marginLeft: 4,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              Manage Majors &rarr;
-            </Link>
           </div>
         </div>
-
-        <button className="lib-create-btn" type="button" onClick={openCreate}>Create Semester</button>
-      </div>
-
-      {/* Filter Info Banner */}
-      {selectedMajorObj && (
-        <div style={{
-          margin: '0 0 16px',
-          padding: '8px 14px',
-          background: '#eef2ff',
-          border: '1px solid #c7d2fe',
-          borderRadius: 8,
-          fontSize: 13,
-          color: '#3730a3',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}>
-          <span>Showing semesters belonging to major: <strong>{selectedMajorObj.name}</strong></span>
-          <button
-            type="button"
-            onClick={() => handleSelectMajor('')}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#4f46e5',
-              cursor: 'pointer',
-              fontWeight: 600,
-              fontSize: 12,
-            }}
-          >
-            Show All
-          </button>
-        </div>
-      )}
-
-      {/* Table */}
-      <div className="lib-table-card">
-        {error && <p className="lib-form-hint" style={{ color: '#dc2626', padding: '0 24px' }}>{error}</p>}
-        <table className="lib-table">
+        {/* Filter Info Banner */}
+        {selectedMajorObj && (
+          <div style={{
+            margin: '0 var(--admin-pad) 14px',
+            padding: '8px 14px',
+            background: 'var(--dark-selected, #eef2ff)',
+            border: '1px solid #c7d2fe',
+            borderRadius: 8,
+            fontSize: 13,
+            color: 'var(--dark-accent, #3730a3)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}>
+            <span>Showing semesters belonging to major: <strong>{selectedMajorObj.name}</strong></span>
+            <button
+              type="button"
+              onClick={() => handleSelectMajor('')}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: 'var(--dark-accent, #4f46e5)',
+                cursor: 'pointer',
+                fontWeight: 600,
+                fontSize: 12,
+              }}
+            >
+              Show All
+            </button>
+          </div>
+        )}
+        {error && <p className="error-message" style={{ padding: '0 24px' }}>{error}</p>}
+        <AdminTable className="lib-table">
           <thead>
             <tr>
               <th>SEMESTER NAME</th>
@@ -1239,83 +1234,54 @@ function LibraryManagementPage() {
             </tr>
           </thead>
           <tbody>
-            {isLoading ? (
-              <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: '#8c8a9e' }}>
-                  Loading semesters from database...
-                </td>
-              </tr>
-            ) : pagedItems.map(row => (
+            {!isLoading && pagedItems.map(row => (
                 <tr
-                  key={row.id}
+                  key={row.key || row.id}
                   className="lib-row-clickable"
                   onClick={() => { loadCourses(row); setPage(1); }}
                 >
-                <td className="lib-row-name">{row.name}</td>
+                <td className="lib-row-name">
+                  {row.name}
+                  {row.isGrouped && (
+                    <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 600, color: 'var(--admin-muted)', background: 'var(--admin-tint)', border: '1px solid var(--admin-line)', borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>
+                      {row.semesterIds.length} majors
+                    </span>
+                  )}
+                </td>
                 <td className="lib-row-muted">{row.createdAt}</td>
                 <td className="lib-row-muted">{row.updatedAt || 'Not updated'}</td>
                 <td className="lib-row-muted">{row.courses}</td>
                 <td className="lib-row-muted">{row.docs}</td>
                 <td className="lib-row-muted">{row.storage || '—'}</td>
                 <td style={{ textAlign: 'right' }}>
-                  <div
-                    className="lib-action-wrapper"
-                    ref={openMenuId === row.id ? menuRef : null}
-                    onClick={e => e.stopPropagation()}
-                  >
-                    <button
-                      className="lib-menu-btn"
-                      type="button"
-                      aria-label="More actions"
-                      onClick={() => setOpenMenuId(openMenuId === row.id ? null : row.id)}
-                    >
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                        <circle cx="12" cy="5"  r="2" fill="currentColor"/>
-                        <circle cx="12" cy="12" r="2" fill="currentColor"/>
-                        <circle cx="12" cy="19" r="2" fill="currentColor"/>
-                      </svg>
+                  <div className="user-actions-cell" onClick={event => event.stopPropagation()}>
+                    <button type="button" className="action-btn" disabled={row.isGrouped} title={row.isGrouped ? 'Select a major to edit this semester' : 'Edit'} onClick={() => openEdit(row)}>
+                      <Pencil size={17} />
                     </button>
-
-                    {openMenuId === row.id && (
-                      <div className="lib-dropdown">
-                        <button className="lib-dropdown-item" type="button" onClick={() => openEdit(row)}>
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                            <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3Z" stroke="#6b7280" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          </svg>
-                          Edit
-                        </button>
-                        <button className="lib-dropdown-item lib-dropdown-item--delete" type="button" onClick={() => openDelete(row)}>
-                          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                            <polyline points="3 6 5 6 21 6" stroke="#ef4444" strokeWidth="2" strokeLinecap="round"/>
-                            <path d="M19 6l-1 14H6L5 6" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                            <path d="M10 11v6M14 11v6" stroke="#ef4444" strokeWidth="2" strokeLinecap="round"/>
-                            <path d="M9 6V4h6v2" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-                          </svg>
-                          Delete
-                        </button>
-                      </div>
-                    )}
+                    <button type="button" className="action-btn action-delete" disabled={row.isGrouped} title={row.isGrouped ? 'Select a major to delete this semester' : 'Delete'} onClick={() => openDelete(row)}>
+                      <Trash2 size={17} />
+                    </button>
                   </div>
                 </td>
               </tr>
             ))}
-            {!isLoading && filtered.length === 0 && (
-              <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: '36px', color: '#8c8a9e' }}>
-                  No results found for &quot;{search}&quot;
-                </td>
-              </tr>
-            )}
           </tbody>
-        </table>
+        </AdminTable>
+        {(isLoading || !totalItems) && (
+          <div className="lib-empty-state" role="status">
+            {isLoading ? 'Loading semesters…' : error ? 'Unable to load semesters.'
+              : search.trim() ? `No results found for “${search.trim()}”`
+              : selectedMajorId ? 'No semesters for this major yet.' : 'No semesters yet.'}
+          </div>
+        )}
 
         {/* Pagination */}
         <div className="lib-pagination">
           <span className="lib-pagination-info">
-            Showing {(safePage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(safePage * ITEMS_PER_PAGE, totalItems)} of <strong>{totalItems}</strong> semesters
+            {totalItems > 0 && <>Showing {(safePage - 1) * ITEMS_PER_PAGE + 1} to {Math.min(safePage * ITEMS_PER_PAGE, totalItems)} of </>}<strong>{totalItems}</strong> semesters
           </span>
           <div className="lib-pagination-controls">
-            <button className="lib-page-btn" type="button" disabled={safePage === 1} onClick={() => setPage(p => Math.max(1, p - 1))}>
+            <button className="lib-page-btn" type="button" disabled={safePage === 1} onClick={() => setPage(safePage - 1)}>
               Previous
             </button>
             {pageNums.map((p, i) =>
@@ -1417,7 +1383,7 @@ function LibraryManagementPage() {
 
             <div className="lib-modal-divider" />
 
-            {error && <p className="lib-form-hint" style={{ color: '#dc2626' }}>{error}</p>}
+            {error && <p className="error-message">{error}</p>}
 
             <div className="lib-form-group">
               <label className="lib-form-label">Semester Name *</label>

@@ -1,10 +1,11 @@
-import { useOutletContext, useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import PageHeader from "../../components/common/PageHeader";
-import { useState, useEffect, useRef } from "react";
-import ConfirmDialog from "../../components/common/ConfirmDialog";
+import { useState, useEffect, useMemo, useRef } from "react";
+import ConfirmModal from "../../components/common/ConfirmModal";
+import LibraryUploadModal from "../../components/student/LibraryUploadModal";
+import { CheckCircle2, Upload, X } from "lucide-react";
 import {
   libraryApi,
-  semesterApi,
   userSubjectApi,
 } from "../../services/libraryApi";
 import {
@@ -167,418 +168,148 @@ function semesterOrderValue(semester = {}) {
   return Number.isFinite(idNumber) ? idNumber : Number.MAX_SAFE_INTEGER;
 }
 
-// CreateCourseModal.
-// Ngành đứng trước học kỳ vì học kỳ được lưu gắn với ngành: chọn ngành trước thì
-// danh sách kỳ đã đúng sẵn, không phải gộp các bản ghi trùng tên của nhiều ngành.
-// Ngành của người dùng chỉ được xếp lên đầu chứ không lọc bỏ ngành khác — họ vẫn
-// có thể thêm môn đại cương hoặc môn của ngành mình không theo học.
-function CreateCourseModal({ userMajorId, userSubjectIds, onClose, onCreated }) {
-  const [step, setStep] = useState(1);
-  const [majors, setMajors] = useState([]);
-  const [loadingMajors, setLoadingMajors] = useState(true);
-  const [selectedMajor, setSelectedMajor] = useState(null);
-  const [semesters, setSemesters] = useState([]);
-  const [loadingSemesters, setLoadingSemesters] = useState(false);
-  const [selectedSem, setSelectedSem] = useState(null);
-  const [selectedSubject, setSelectedSubject] = useState(null);
+function CreateCourseModal({ semesters, preferredMajorId, userSubjectIds, onClose, onCreated }) {
+  const dialog = useRef(null);
+  const [majorOverride, setMajorOverride] = useState(null);
+  const [termSearch, setTermSearch] = useState("");
   const [search, setSearch] = useState("");
-  const [majorSearch, setMajorSearch] = useState("");
-  const [semesterSearch, setSemesterSearch] = useState("");
-  const [error, setError] = useState("");
+  const [subject, setSubject] = useState(null);
+  const [semesterId, setSemesterId] = useState(null);
   const [creating, setCreating] = useState(false);
-  const searchRef = useRef(null);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    let cancelled = false;
-    libraryApi
-      .getMajors()
-      .then((data) => {
-        if (cancelled) return;
-        const active = (Array.isArray(data) ? data : []).filter(
-          (m) => m.isActive !== false,
-        );
-        // Ngành đang theo học lên đầu — phần lớn môn được thêm là của ngành đó.
-        active.sort((a, b) => {
-          const aMine = Number(a.majorId) === Number(userMajorId) ? 0 : 1;
-          const bMine = Number(b.majorId) === Number(userMajorId) ? 0 : 1;
-          if (aMine !== bMine) return aMine - bMine;
-          return String(a.majorName || "").localeCompare(String(b.majorName || ""));
-        });
-        setMajors(active);
-      })
-      .catch(() => {
-        if (!cancelled) setMajors([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingMajors(false);
-      });
+    const modal = dialog.current;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [userMajorId]);
-
-  const filteredMajors = majors.filter((m) => {
-    const query = majorSearch.trim().toLowerCase();
-    if (!query) return true;
-    return `${m.majorName || ""}`.toLowerCase().includes(query);
-  });
-
-  const filteredSemesters = semesters.filter((sem) => {
-    const query = semesterSearch.trim().toLowerCase();
-    if (!query) return true;
-    return `${sem.semesterName || ""}`.toLowerCase().includes(query);
-  });
-
-  // Normalized note.
-  const availableSubjects = selectedSem
-    ? (selectedSem.subjects ?? []).filter(
-        (sub) => !userSubjectIds.includes(sub.subjectId),
-      )
-    : [];
-
-  // Khớp cả mã lẫn tên — ô search vốn hứa tìm theo mã nhưng trước đây chỉ lọc theo tên.
-  const filtered = availableSubjects.filter((sub) => {
-    const query = search.trim().toLowerCase();
-    if (!query) return true;
-    return (
-      `${sub.subjectCode || ""}`.toLowerCase().includes(query) ||
-      `${sub.subjectName || ""}`.toLowerCase().includes(query)
-    );
-  });
-
-  function handleSelectMajor(major) {
-    setSelectedMajor(major);
-    setSelectedSem(null);
-    setSelectedSubject(null);
-    setSemesters([]);
-    setError("");
-    // Xoá từ khoá cũ: giữ lại thì bước kỳ mở ra đã bị lọc sẵn bởi thứ người dùng
-    // gõ cho danh sách khác, trông như ngành này thiếu học kỳ.
-    setSemesterSearch("");
-    setStep(2);
-    setLoadingSemesters(true);
-    semesterApi
-      .getAll(major.majorId)
-      .then((data) => {
-        const list = Array.isArray(data) ? data : [];
-        list.sort((a, b) => semesterOrderValue(a) - semesterOrderValue(b));
-        setSemesters(list);
-      })
-      .catch((err) => {
-        setSemesters([]);
-        setError(err.message || "Could not load semesters.");
-      })
-      .finally(() => setLoadingSemesters(false));
+  const majorNames = new Map();
+  for (const sem of semesters) {
+    if (sem.majorId != null) majorNames.set(String(sem.majorId), sem.majorName || `Major ${sem.majorId}`);
   }
+  const preferred = String(preferredMajorId ?? "");
+  const major = majorOverride ?? (majorNames.has(preferred) ? preferred : "");
+  const majors = [...majorNames].sort(([a, nameA], [b, nameB]) =>
+    Number(b === preferred) - Number(a === preferred) || nameA.localeCompare(nameB));
+  const visibleSemesters = semesters.filter(sem =>
+    !major || sem.majorId == null || String(sem.majorId) === major);
+  const added = new Set(userSubjectIds);
+  const query = search.trim().toLowerCase();
+  const choices = visibleSemesters.flatMap(sem => (sem.subjects ?? [])
+    .filter(course => !added.has(course.subjectId) &&
+      `${course.subjectCode ?? ""} ${course.subjectName}`.toLowerCase().includes(query))
+    .map(course => ({ course, sem })));
+  const options = visibleSemesters.sort((a,b) => semesterOrderValue(a) - semesterOrderValue(b));
+  const names = new Set(options.map(sem => sem.semesterName));
 
-  function handleSelectSemester(sem) {
-    setSelectedSem(sem);
-    setSelectedSubject(null);
-    setStep(3);
-    setSearch("");
-    setError("");
-    setTimeout(() => searchRef.current?.focus(), 50);
-  }
+  const terms = options.filter(sem =>
+    [sem.semesterName, sem.majorName].join(" ").toLowerCase().includes(termSearch.trim().toLowerCase()));
+  const searchStyle = "w-full rounded-xl border border-slate-300 bg-transparent px-3 py-2.5 text-sm focus:border-indigo-500 dark:border-slate-600";
+  const listStyle = "mt-2 h-[21dvh] space-y-1 overflow-y-auto overscroll-contain pr-1 md:h-[clamp(9rem,94dvh-19rem,24rem)]";
+  const rowStyle = selected => "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border p-3 text-left text-sm " +
+    (selected ? "border-indigo-400 bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200"
+      : "border-transparent hover:bg-slate-50 dark:hover:bg-slate-800");
 
-  function goBack() {
-    if (step === 3) {
-      setStep(2);
-      setSelectedSem(null);
-      setSelectedSubject(null);
-    } else if (step === 2) {
-      setStep(1);
-      setSelectedMajor(null);
-      setSemesters([]);
-    }
-  }
-
-  async function handleCreate() {
-    if (!selectedSubject) return;
-    setError("");
+  async function create() {
     setCreating(true);
+    setError("");
     try {
-      // Normalized note.
-      // Normalized note.
-      await onCreated({
-        semesterName: selectedSem.semesterName,
-        subject: selectedSubject,
-      });
+      await onCreated({ subject, semesterId });
     } catch (err) {
-      setError(err.message || "Could not add this course. Please try again.");
-    } finally {
+      setError(err.message || "Could not add this course.");
       setCreating(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="bg-white rounded-2xl w-full max-w-[480px] mx-4 shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-start justify-between px-7 pt-6 pb-4 border-b border-gray-100">
-          <div className="min-w-0">
-            {step > 1 && (
-              <button
-                onClick={goBack}
-                className="flex items-center gap-1 text-xs text-gray-400 hover:text-indigo-600 mb-1 transition-colors"
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                >
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-                Back
-              </button>
-            )}
-            <h2 className="text-xl font-black text-gray-900">
-              {step === 1
-                ? "Select Major"
-                : step === 2
-                  ? "Select Semester"
-                  : "Add course"}
-            </h2>
-            {step > 1 && (
-              <p className="text-xs text-gray-500 mt-1 truncate">
-                {[selectedMajor?.majorName, selectedSem?.semesterName]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            )}
-            <p className="text-sm text-gray-400 mt-0.5">
-              {step === 1
-                ? "Which major does this course belong to?"
-                : step === 2
-                  ? "Which semester does this course belong to?"
-                  : "Select a course to add to your Library"}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-700 transition-colors"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-            >
-              <path d="M18 6 6 18M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-
-        {/* Body */}
-        {/* min-h cố định để hộp không phình ra/co lại khi đổi bước — modal canh giữa
-            màn hình nên mỗi lần đổi chiều cao là cả nội dung nhảy chỗ. Danh sách vốn
-            đã tự cuộn, nên bước ít mục chỉ dư khoảng trắng chứ không tràn. */}
-        <div className="px-7 py-5 min-h-[336px]">
-          {step === 1 ? (
-            <>
-              <input
-                type="text"
-                value={majorSearch}
-                onChange={(e) => setMajorSearch(e.target.value)}
-                placeholder="Search majors..."
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-700 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 transition-all mb-3"
-              />
-              <div className="max-h-72 overflow-y-auto flex flex-col gap-2 px-1 -mx-1 py-1">
-              {loadingMajors ? (
-                <p className="text-sm text-gray-400 text-center py-6">Loading...</p>
-              ) : filteredMajors.length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-6">
-                  {majors.length === 0
-                    ? "No majors available."
-                    : "No majors match your search."}
-                </p>
-              ) : (
-                filteredMajors.map((m) => {
-                  const isMine = Number(m.majorId) === Number(userMajorId);
-                  return (
-                    <button
-                      key={m.majorId}
-                      onClick={() => handleSelectMajor(m)}
-                      className={
-                        "flex items-center gap-3 px-4 py-3 rounded-xl border transition-all text-left " +
-                        (isMine
-                          ? "border-indigo-300 bg-indigo-50/60 hover:bg-indigo-50"
-                          : "border-gray-200 hover:border-indigo-400 hover:bg-indigo-50")
-                      }
-                    >
-                      <span className="flex-1 min-w-0 text-sm font-semibold text-gray-800 truncate">
-                        {m.majorName}
-                      </span>
-                      {isMine && (
-                        <span className="text-[10px] font-bold tracking-wider text-indigo-600 uppercase flex-shrink-0">
-                          Your major
-                        </span>
-                      )}
-                    </button>
-                  );
-                })
-              )}
-              </div>
-            </>
-          ) : step === 2 ? (
-            <>
-              <input
-                type="text"
-                value={semesterSearch}
-                onChange={(e) => setSemesterSearch(e.target.value)}
-                placeholder="Search semesters..."
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-700 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 transition-all mb-3"
-              />
-              <div className="max-h-72 overflow-y-auto flex flex-col gap-2 px-1 -mx-1 py-1">
-              {error && <p className="text-xs text-red-500 mb-2">{error}</p>}
-              {loadingSemesters ? (
-                <p className="text-sm text-gray-400 text-center py-6">Loading...</p>
-              ) : filteredSemesters.length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-6">
-                  {semesters.length === 0
-                    ? "This major has no semesters yet."
-                    : "No semesters match your search."}
-                </p>
-              ) : (
-                filteredSemesters.map((sem) => {
-                  const badge = SEMESTER_BADGE[sem.semesterName] ?? {
-                    bg: "bg-gray-100",
-                    text: "text-gray-600",
-                    id: "S?",
-                  };
-                  return (
-                    <button
-                      key={sem.semesterId}
-                      onClick={() => handleSelectSemester(sem)}
-                      className="flex items-center gap-3 px-4 py-3 rounded-xl border border-gray-200 hover:border-indigo-400 hover:bg-indigo-50 transition-all text-left"
-                    >
-                      <div
-                        className={`w-9 h-9 rounded-lg ${badge.bg} ${badge.text} flex items-center justify-center text-xs font-bold flex-shrink-0`}
-                      >
-                        {badge.id}
-                      </div>
-                      <span className="text-sm font-semibold text-gray-800">
-                        {sem.semesterName}
-                      </span>
-                      <span className="ml-auto text-xs text-gray-400">
-                        {(sem.subjects ?? []).length} courses
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-              </div>
-            </>
-          ) : (
-            <>
-              <input
-                ref={searchRef}
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by code or name..."
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-700 outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-200 transition-all mb-3"
-              />
-              {error && <p className="text-xs text-red-500 mb-2">{error}</p>}
-              {/* px-1/py-1 chừa chỗ cho ring của item đang chọn — ring vẽ ngoài viền nên
-                  item đầu và cuối sẽ bị vùng cuộn cắt mất nếu container sát mép.
-                  -mx-1 kéo lại để danh sách vẫn thẳng hàng với ô tìm kiếm phía trên. */}
-              <div className="max-h-80 overflow-y-auto flex flex-col gap-1 px-1 -mx-1 py-1">
-                {filtered.length === 0 ? (
-                  <p className="text-sm text-gray-400 text-center py-6">
-                    {availableSubjects.length === 0
-                      ? "All courses in this semester are already in your Library."
-                      : "No courses match your search."}
-                  </p>
-                ) : (
-                  filtered.map((sub) => {
-                    const isSelected =
-                      selectedSubject?.subjectId === sub.subjectId;
-                    return (
-                      <button
-                        key={sub.subjectId}
-                        onClick={() => setSelectedSubject(sub)}
-                        disabled={creating}
-                        className={
-                          "flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-sm font-medium text-left transition-colors disabled:opacity-50 " +
-                          (isSelected
-                            ? "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-400"
-                            : "text-gray-700 hover:bg-indigo-50 hover:text-indigo-600")
-                        }
-                      >
-                        <span
-                          className={
-                            isSelected ? "text-indigo-500" : "text-indigo-400"
-                          }
-                        >
-                          <FolderIcon />
-                        </span>
-                        <span className="flex-1 min-w-0">
-                          {/* Mã là danh tính chính của môn — phần còn lại của app cũng gọi
-                              theo mã. Thiếu mã thì lùi về tên để dòng đầu không bị trống. */}
-                          <span className="block font-bold truncate">
-                            {sub.subjectCode || sub.subjectName}
-                          </span>
-                          {sub.subjectCode && (
-                            <span className="block text-xs font-normal text-gray-500 truncate">
-                              {sub.subjectName}
-                            </span>
-                          )}
-                        </span>
-                        {isSelected && (
-                          <svg
-                            width="16"
-                            height="16"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.5"
-                          >
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        )}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </>
-          )}
-        </div>
-
-        {step === 3 && availableSubjects.length > 0 && (
-          <div className="flex justify-end gap-2 px-7 py-4 border-t border-gray-100">
-            <button
-              onClick={onClose}
-              className="px-4 py-2 text-sm font-semibold text-gray-500 hover:text-gray-700 transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleCreate}
-              disabled={!selectedSubject || creating}
-              className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-gray-200 disabled:text-gray-400 text-white text-sm font-semibold rounded-xl transition-colors"
-            >
-              {creating ? "Creating..." : "Create"}
-            </button>
-          </div>
-        )}
+    <dialog ref={dialog} aria-labelledby="create-course-title"
+      onCancel={e => { e.preventDefault(); if (!creating) onClose(); }}
+      className="m-auto w-[min(94vw,56rem)] max-h-[94dvh] rounded-2xl bg-white p-4 text-gray-800 shadow-xl backdrop:bg-black/40 sm:p-6 dark:bg-slate-900 dark:text-white">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 id="create-course-title" className="text-xl font-bold">Create course</h2>
+        <button aria-label="Close" disabled={creating} onClick={onClose} className="rounded-lg p-1 hover:bg-gray-100 dark:hover:bg-slate-800"><X size={20} /></button>
       </div>
-    </div>
+      <label htmlFor="library-course-major" className="mb-2 block text-sm font-semibold">Major</label>
+      <select id="library-course-major" className={searchStyle + " mb-4 dark:bg-slate-900"}
+        value={major} disabled={creating} onChange={e => {
+          setMajorOverride(e.target.value);
+          setSubject(null);
+          setSemesterId(null);
+          setSearch("");
+          setTermSearch("");
+          setError("");
+        }}>
+        {majors.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+        <option value="">All majors</option>
+      </select>
+      <div key={major} className="grid gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:gap-6">
+        <section className="min-w-0">
+          <label htmlFor="library-course-search" className="mb-2 flex items-center justify-between text-sm font-semibold">
+            Course <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{choices.length} available</span>
+          </label>
+          <input id="library-course-search" type="search" autoFocus placeholder="Search by course name or code"
+            className={searchStyle} value={search} disabled={creating} onChange={e => setSearch(e.target.value)} />
+          <div className={listStyle}>
+            {!choices.length && <p className="p-4 text-center text-sm">No matching courses.</p>}
+            {choices.map(({course, sem}) => {
+              const selected = subject?.subjectId === course.subjectId;
+              return <button key={course.subjectId} aria-pressed={selected} disabled={creating}
+                onClick={() => {
+                  if (!selected) {
+                    setSubject(course);
+                    setSemesterId(sem.semesterId);
+                    setTermSearch("");
+                  }
+                  setError("");
+                }}
+                className={rowStyle(selected)}>
+                <strong title={course.subjectName} className="min-w-0 break-all text-indigo-600 dark:text-indigo-300">
+                  {course.subjectCode || course.code || course.subjectName}
+                </strong>
+                {selected && <CheckCircle2 size={16} aria-hidden="true" className="shrink-0" />}
+              </button>;
+            })}
+          </div>
+        </section>
+        <section className="min-w-0 md:border-l md:border-slate-200 md:pl-6 dark:border-slate-700">
+          <label htmlFor="library-term-search" className="mb-2 block text-sm font-semibold">Semester</label>
+          <input id="library-term-search" type="search" placeholder="Search semesters" className={searchStyle}
+            disabled={creating} value={termSearch} onChange={e => setTermSearch(e.target.value)} />
+          <div className={listStyle}>
+            {!terms.length && <p className="p-4 text-center text-sm">No matching semesters.</p>}
+            {terms.map(sem => {
+              const selected = semesterId === sem.semesterId;
+              return <label key={sem.semesterId} className={rowStyle(selected)}>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  {sem.semesterName}
+                  {names.size !== options.length && sem.majorName && <small className="block">{sem.majorName}</small>}
+                </span>
+                <input type="radio" name="library-semester" className="shrink-0 accent-indigo-600"
+                  checked={selected} disabled={creating || !subject} onChange={() => {setSemesterId(sem.semesterId); setError("");}} />
+              </label>;
+            })}
+          </div>
+        </section>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-4 dark:border-slate-700">
+        <p aria-live="polite" className="text-sm font-medium [overflow-wrap:anywhere]">
+          {subject ? [subject.subjectCode || subject.subjectName, options.find(sem => sem.semesterId === semesterId)?.semesterName].join(" · ") : "Select a course to see its suggested semester."}
+        </p>
+        <button disabled={!subject || semesterId == null || creating} onClick={create}
+          className="w-full rounded-xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto">
+          {creating ? "Adding…" : "Add to Library"}
+        </button>
+      </div>
+    </dialog>
   );
 }
 
 // Main page.
 export default function StudentLibraryPage() {
   const navigate = useNavigate();
-  const outletCtx = useOutletContext() || {};
-  const selectedMajorId = outletCtx.selectedMajorId;
-
+  const { selectedMajorId } = useOutletContext() ?? {};
   // allSemesters: system semesters and subjects used by Create Course.
   const [allSemesters, setAllSemesters] = useState([]);
   // addedSubjects: subjects the user has added to Library.
@@ -589,10 +320,13 @@ export default function StudentLibraryPage() {
   // docStorage: total bytes by subjectId, used before removing a subject.
   const [docStorage, setDocStorage] = useState({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
+  const [uploaded, setUploaded] = useState(null);
   // null = All majors.
   const [filterMajorId, setFilterMajorId] = useState(null);
-  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [confirmModal, setConfirmModal] = useState(null);
   // actionMenu stores the active semester and menu step.
   const [actionMenu, setActionMenu] = useState(null);
 
@@ -634,6 +368,7 @@ export default function StudentLibraryPage() {
         setMaxStorageBytes(Number(overview?.maxStorageBytes ?? 1024 * 1024 * 1024));
       })
       .catch(() => {
+        setLoadError("Could not load your library. Please try again.");
         setAllSemesters([]);
         setAddedSubjects([]);
         setDocCounts({});
@@ -645,68 +380,42 @@ export default function StudentLibraryPage() {
       .finally(() => setLoading(false));
   }, [userId]);
 
-  // Số practice test đã tạo — gọi riêng để lỗi ở đây không làm hỏng cả trang Library.
-  // API đã lọc theo tài liệu của user và bỏ tài liệu trong thùng rác.
   useEffect(() => {
     let cancelled = false;
-    practiceTestApi
-      .list()
-      .then((tests) => {
-        if (!cancelled) {
-          setTotalGenerated(Array.isArray(tests) ? tests.length : 0);
-        }
+    practiceTestApi.count()
+      .then((count) => {
+        if (!cancelled) setTotalGenerated(count);
       })
       .catch(() => {
         if (!cancelled) setTotalGenerated(0);
       });
-
     return () => {
       cancelled = true;
     };
   }, [userId]);
 
-  // allSemesters: system semesters and subjects used by Create Course.
-  const userSubjects = addedSubjects.map((link) => {
-    let subjectName = null;
-    let subjectCode = null;
-    let semesterName = null;
-    let semesterId = null;
+  const semesterRows = useMemo(() => {
+    const remaining = new Set(addedSubjects.map((link) => link.subjectId));
+    const rows = [];
     for (const sem of allSemesters) {
-      const found = (sem.subjects ?? []).find(
-        (s) => s.subjectId === link.subjectId,
-      );
-      if (found) {
-        subjectName = found.subjectName;
-        subjectCode = found.subjectCode || found.code || `SUB-${link.subjectId}`;
-        semesterName = sem.semesterName;
-        semesterId = sem.semesterId;
-        break;
+      if (!remaining.size) break;
+      const subjects = [];
+      for (const subject of sem.subjects ?? []) {
+        const { subjectId, subjectName } = subject;
+        if (!remaining.delete(subjectId)) continue;
+        subjects.push({
+          subjectId,
+          subjectName,
+          subjectCode: subject.subjectCode || subject.code || `SUB-${subjectId}`,
+          semesterName: sem.semesterName,
+          semesterId: sem.semesterId,
+          docCount: docCounts[subjectId] ?? 0,
+        });
       }
+      if (subjects.length) rows.push({ ...sem, subjects });
     }
-    return {
-      subjectId: link.subjectId,
-      subjectName,
-      subjectCode: subjectCode || `SUB-${link.subjectId}`,
-      semesterName,
-      semesterId,
-      docCount: docCounts[link.subjectId] ?? 0,
-    };
-  });
-
-  const semesterRows = [...allSemesters]
-    .map((sem) => {
-      const subjects = userSubjects.filter((us) => us.semesterId === sem.semesterId);
-      return {
-        semesterName: sem.semesterName,
-        semesterId: sem.semesterId,
-        majorId: sem.majorId ?? null,
-        majorName: sem.majorName ?? null,
-        subjects,
-      };
-    })
-    .filter((sem) => sem.subjects.length > 0)
-    .sort((a, b) => semesterOrderValue(a) - semesterOrderValue(b));
-
+    return rows.sort((a, b) => semesterOrderValue(a) - semesterOrderValue(b));
+  }, [allSemesters, addedSubjects, docCounts]);
   // Bộ lọc ngành chỉ có nghĩa khi Library thật sự trải trên nhiều ngành. Người chỉ
   // học một ngành mà thấy dropdown một mục thì đó là thứ thừa trên màn hình.
   const majorsInLibrary = [];
@@ -729,23 +438,29 @@ export default function StudentLibraryPage() {
         )
       : semesterRows;
 
-  const totalCourses = userSubjects.length;
+  const totalCourses = addedSubjects.length;
   const storageLabel = formatStorageBytes(totalStorageBytes);
   const maxStorageLabel = formatStorageBytes(maxStorageBytes);
   const storagePercent = storagePercentOf(totalStorageBytes, maxStorageBytes);
   // Lọc trùng theo subjectId, không theo tên: hai môn khác mã vẫn có thể trùng tên.
-  const userSubjectIds = userSubjects
+  const userSubjectIds = addedSubjects
     .map((us) => us.subjectId)
     .filter((id) => id != null);
 
-  async function handleCourseCreated({ subject }) {
-    try {
-      await userSubjectApi.add(userId, subject.subjectId);
-    } catch (err) {
-      // 409 means the user already added this subject.
-      // Normalized note.
-      if (err.status !== 409) throw err;
-    }
+  async function handleCourseCreated({ subject, semesterId }) {
+    await userSubjectApi.add(userId, subject.subjectId, semesterId);
+    setAllSemesters(prev => prev.map(sem => {
+      const subjects = (sem.subjects ?? []).filter(item => item.subjectId !== subject.subjectId);
+      if (sem.semesterId === semesterId) subjects.push(subject);
+      return { ...sem, subjects };
+    }));
+    setFilterMajorId(null);
+    addToLibrary(subject);
+    setShowCreate(false);
+    navigate("/student/library");
+  }
+
+  function addToLibrary(subject) {
     setAddedSubjects((prev) =>
       prev.some((a) => a.subjectId === subject.subjectId)
         ? prev
@@ -754,14 +469,26 @@ export default function StudentLibraryPage() {
             { subjectId: subject.subjectId, addedAt: new Date().toISOString() },
           ],
     );
-    setShowCreate(false);
-    navigate("/student/library");
+  }
+
+  function handleUploaded(doc, course) {
+    setShowUpload(false);
+    // The upload API adds the course to the user's Library and returns the converted file size.
+    addToLibrary(course);
+    const id = course.subjectId;
+    const size = Number(doc.documentSize ?? 0);
+    setDocCounts(prev => ({ ...prev, [id]: (prev[id] ?? 0) + 1 }));
+    setDocStorage(prev => ({ ...prev, [id]: (prev[id] ?? 0) + size }));
+    setTotalFiles(prev => prev + 1);
+    setTotalStorageBytes(prev => prev + size);
+    if (course.majorId != null && course.majorId !== filterMajorId) setFilterMajorId(null);
+    setUploaded({ doc, course });
   }
 
   // Normalized note.
   function handleDeleteSubject(subject) {
     setActionMenu(null);
-    setConfirmDialog({
+    setConfirmModal({
       title: `Delete "${subject.subjectName}"?`,
       fileName: subject.subjectName,
       onConfirm: async () => {
@@ -769,6 +496,7 @@ export default function StudentLibraryPage() {
         // Normalized note.
         // Normalized note.
         await userSubjectApi.remove(userId, subject.subjectId);
+        if (uploaded?.course.subjectId === subject.subjectId) setUploaded(null);
 
         // Normalized note.
         setAddedSubjects((prev) =>
@@ -788,13 +516,13 @@ export default function StudentLibraryPage() {
         });
 
         // Normalized note.
-        setConfirmDialog(null);
+        setConfirmModal(null);
       },
     });
   }
 
   return (
-    <div className="p-7 bg-gray-50">
+    <div className="student-stack p-7 bg-gray-50">
       {actionMenu && (
         <div
           className="fixed inset-0 z-40"
@@ -802,19 +530,27 @@ export default function StudentLibraryPage() {
         />
       )}
 
-      {confirmDialog && (
-        <ConfirmDialog
-          type="delete"
-          title={confirmDialog.title}
-          fileName={confirmDialog.fileName}
-          onConfirm={confirmDialog.onConfirm}
-          onCancel={() => setConfirmDialog(null)}
+      {confirmModal && (
+        <ConfirmModal
+          danger
+          title={confirmModal.title}
+          fileName={confirmModal.fileName}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={() => setConfirmModal(null)}
+        />
+      )}
+
+      {showUpload && (
+        <LibraryUploadModal
+          onClose={() => setShowUpload(false)}
+          onUploaded={handleUploaded}
         />
       )}
 
       {showCreate && (
         <CreateCourseModal
-          userMajorId={selectedMajorId}
+          semesters={allSemesters}
+          preferredMajorId={filterMajorId ?? selectedMajorId}
           userSubjectIds={userSubjectIds}
           onClose={() => setShowCreate(false)}
           onCreated={handleCourseCreated}
@@ -825,7 +561,7 @@ export default function StudentLibraryPage() {
         title="Library"
         description="My courses organized by semester."
         action={
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-end gap-2.5">
             {/* Chỉ hiện khi Library trải trên nhiều ngành. Một mục thì không lọc được
                 gì, chỉ chiếm chỗ. Dropdown đặt cạnh nút chính cho khớp với Home. */}
             {showMajorFilter && (
@@ -837,7 +573,7 @@ export default function StudentLibraryPage() {
             )}
             <button
               onClick={() => setShowCreate(true)}
-              className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-colors"
+              className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-semibold rounded-xl transition-colors"
             >
               <svg
                 width="16"
@@ -852,14 +588,36 @@ export default function StudentLibraryPage() {
               </svg>
               Create course
             </button>
+            <button
+              onClick={() => setShowUpload(true)}
+              disabled={loading}
+              className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition-colors disabled:opacity-50"
+            >
+              <Upload size={16} aria-hidden="true" />
+              Upload Document
+            </button>
           </div>
         }
       />
 
+      {uploaded && (
+        <div role="status" className="mb-5 flex items-center gap-3 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-700">
+          <CheckCircle2 size={18} className="shrink-0" />
+          <span className="flex-1 truncate">
+            Uploaded <strong>{uploaded.doc.title}</strong> to {uploaded.course.subjectCode || uploaded.course.subjectName}
+          </span>
+          <button className="shrink-0 font-semibold hover:underline"
+            onClick={() => navigate("/student/documents/" + uploaded.doc.documentId, { state: { doc: uploaded.doc } })}>
+            View document
+          </button>
+          <button aria-label="Dismiss" onClick={() => setUploaded(null)}><X size={16} /></button>
+        </div>
+      )}
+
       {/* Stats */}
-      <div className="grid grid-cols-4 gap-4 mb-6">
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 flex items-center justify-center flex-shrink-0">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
+        <div className="bg-white border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-indigo-50 flex items-center justify-center flex-shrink-0">
             <svg
               width="24"
               height="24"
@@ -873,7 +631,7 @@ export default function StudentLibraryPage() {
             </svg>
           </div>
           <div>
-            <span className="text-xl font-black text-gray-900">
+            <span className="text-lg font-bold text-gray-900">
               {totalFiles}
             </span>
             <p className="text-[11px] font-bold tracking-wider text-gray-400 uppercase">
@@ -882,8 +640,8 @@ export default function StudentLibraryPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-purple-50 flex items-center justify-center flex-shrink-0">
+        <div className="bg-white border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-purple-50 flex items-center justify-center flex-shrink-0">
             <svg
               width="24"
               height="24"
@@ -897,10 +655,10 @@ export default function StudentLibraryPage() {
           </div>
           <div className="flex-1">
             <div className="flex items-baseline gap-1">
-              <span className="text-xl font-black text-gray-900">
+              <span className="text-lg font-bold text-gray-900">
                 {storageLabel}
               </span>
-              <span className="text-xl font-black text-gray-400">/ {maxStorageLabel}</span>
+              <span className="text-lg font-bold text-gray-400">/ {maxStorageLabel}</span>
             </div>
             <p className="text-[11px] font-bold tracking-wider text-gray-400 uppercase">
               STORAGE USED
@@ -914,8 +672,8 @@ export default function StudentLibraryPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-purple-50 flex items-center justify-center flex-shrink-0">
+        <div className="bg-white border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-purple-50 flex items-center justify-center flex-shrink-0">
             <svg
               width="24"
               height="24"
@@ -928,7 +686,7 @@ export default function StudentLibraryPage() {
             </svg>
           </div>
           <div>
-            <span className="text-xl font-black text-gray-900">
+            <span className="text-lg font-bold text-gray-900">
               {totalCourses}
             </span>
             <p className="text-[11px] font-bold tracking-wider text-gray-400 uppercase">
@@ -937,8 +695,8 @@ export default function StudentLibraryPage() {
           </div>
         </div>
 
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-50 flex items-center justify-center flex-shrink-0">
+        <div className="bg-white border border-gray-200 rounded-xl px-4 py-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-amber-50 flex items-center justify-center flex-shrink-0">
             <svg
               width="24"
               height="24"
@@ -953,7 +711,7 @@ export default function StudentLibraryPage() {
             </svg>
           </div>
           <div>
-            <span className="text-xl font-black text-gray-900">
+            <span className="text-lg font-bold text-gray-900">
               {totalGenerated}
             </span>
             <p className="text-[11px] font-bold tracking-wider text-gray-400 uppercase">
@@ -964,7 +722,7 @@ export default function StudentLibraryPage() {
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-gray-200 rounded-xl">
+      <div className="student-stack bg-white border border-gray-200 rounded-xl">
         <div className="grid grid-cols-[1fr_130px_100px_70px] px-5 py-3 bg-indigo-50 border-b border-indigo-100">
           <span className="text-[11px] font-bold tracking-wider text-gray-400 uppercase">
             SEMESTER &amp; COURSES
@@ -981,11 +739,13 @@ export default function StudentLibraryPage() {
         </div>
 
         {loading ? (
-          <div className="p-10 text-center text-gray-400 text-sm">
+          <div className="student-state text-gray-400 text-sm">
             Loading...
           </div>
+        ) : loadError ? (
+          <div className="student-state error-message" role="alert">{loadError}</div>
         ) : grouped.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-gray-400">
+          <div className="student-state text-gray-400">
             <svg
               width="40"
               height="40"
@@ -999,7 +759,7 @@ export default function StudentLibraryPage() {
             </svg>
             <p className="text-sm font-medium">No courses yet</p>
             <p className="text-xs mt-1">
-              Click "Create course" to add your first course.
+              Upload a document to add its course, or create a course first.
             </p>
           </div>
         ) : (
@@ -1093,7 +853,7 @@ export default function StudentLibraryPage() {
                 </div>
 
                 <div className="relative flex justify-center items-center border-l border-gray-200 self-stretch py-2">
-                  <button
+                  <button aria-label="Semester actions" title="Semester actions" aria-expanded={isMenuOpen}
                     onClick={() =>
                       setActionMenu(
                         isMenuOpen ? null : { semesterId, step: "root" },

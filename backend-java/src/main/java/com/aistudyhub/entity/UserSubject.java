@@ -19,6 +19,9 @@ public class UserSubject {
     @Column(name = "subject_id")
     private Integer subjectId;
 
+    @Column(name = "library_semester_id")
+    private Integer librarySemesterId;
+
     @Column(name = "added_at")
     private LocalDateTime addedAt;
 }

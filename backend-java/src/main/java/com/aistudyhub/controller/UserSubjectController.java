@@ -28,8 +28,9 @@ public class UserSubjectController {
     /** Gọi khi bấm "Create" trong modal Create Course — 409 nếu đã add rồi. */
     @PostMapping
     public ResponseEntity<UserSubjectResponse> add(@RequestParam Integer userId,
-                                                    @RequestParam Integer subjectId) {
-        return ResponseEntity.ok(userSubjectService.add(currentUser.id(), subjectId));
+                                                    @RequestParam Integer subjectId,
+                                                    @RequestParam(required = false) Integer semesterId) {
+        return ResponseEntity.ok(userSubjectService.add(currentUser.id(), subjectId, semesterId));
     }
 
     /**

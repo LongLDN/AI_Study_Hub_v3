@@ -17,13 +17,35 @@ const getHeaders = () => {
 // SEMESTER API
 // ============================================================
 
+const pendingOverviews = new Map();
+
 export const libraryApi = {
-  getOverview: async (userId) => {
-    const res = await fetch(`${BASE_URL}/library/users/${userId}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error(`Cannot load library (HTTP ${res.status})`);
+  async curriculum(majorId) {
+    const res = await fetch(BASE_URL + '/curricula/' + majorId, { headers: getHeaders() });
+    if (!res.ok) throw new Error('Could not load intakes.');
     return res.json();
+  },
+  async setIntake(intakeId,currentSemesterId) {
+    const res = await fetch(BASE_URL + '/curricula/me', {
+      method: 'PUT', headers: getHeaders(), body: JSON.stringify({ intakeId,currentSemesterId }),
+    });
+    if (!res.ok) throw new Error('Could not save your intake. Refresh your profile.');
+  },
+  getOverview: (userId) => {
+    const headers = getHeaders();
+    const key = JSON.stringify([userId, headers.Authorization]);
+    const pending = pendingOverviews.get(key);
+    if (pending) return pending;
+
+    const request = fetch(`${BASE_URL}/library/users/${userId}`, { headers })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Cannot load library (HTTP ${res.status})`);
+        return res.json();
+      })
+      .finally(() => pendingOverviews.delete(key));
+
+    pendingOverviews.set(key, request);
+    return request;
   },
   getMajors: async () => {
     const res = await fetch(`${BASE_URL}/majors`, { headers: getHeaders() });
@@ -34,8 +56,8 @@ export const libraryApi = {
 
 export const semesterApi = {
   // Load all semesters and subjects in the system (optionally filtered by majorId).
-  getAll: async (majorId = null) => {
-    const url = (majorId && majorId > 0) ? `${BASE_URL}/semesters?majorId=${majorId}` : `${BASE_URL}/semesters`;
+  getAll: async (majorId = null, intakeId = null) => {
+    const url = BASE_URL + '/semesters' + (majorId > 0 ? '?majorId=' + majorId + (intakeId ? '&intakeId=' + intakeId : '') : '');
     const res = await fetch(url, { headers: getHeaders() });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -99,9 +121,9 @@ export const userSubjectApi = {
   },
 
   // Add one subject to Library when the Create Course modal is submitted.
-  add: async (userId, subjectId) => {
+  add: async (userId, subjectId, semesterId = null) => {
     const res = await fetch(
-      `${BASE_URL}/user-subjects?userId=${userId}&subjectId=${subjectId}`,
+      `${BASE_URL}/user-subjects?userId=${userId}&subjectId=${subjectId}` + (semesterId ? "&semesterId=" + semesterId : ""),
       { method: "POST", headers: getHeaders() },
     );
     if (!res.ok) {
@@ -209,7 +231,7 @@ export const documentApi = {
       `${BASE_URL}/documents/subject/${subjectId}/public`,
       { headers: getHeaders() },
     );
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error("Could not load course documents. Please try again.");
     return res.json();
   },
 
@@ -410,7 +432,7 @@ export const documentApi = {
     const res = await fetch(`${BASE_URL}/documents/shared-with-me`, {
       headers: getHeaders(),
     });
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error("Could not load shared documents. Please try again.");
     return res.json();
   },
 

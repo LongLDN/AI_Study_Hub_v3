@@ -28,9 +28,7 @@ const SparklesIcon = ({ className = "w-3 h-3" }) => (
 
 /**
  * @param variant      "pill"  — nút viền tím, dùng cho bộ lọc ở Home.
- *                     "ghost" — chữ thường, hover mới hiện nền; dùng ở Profile để
- *                               trông cùng nhịp với dòng "Joined ..." bên trên và
- *                               không nổi hơn tên người dùng.
+ *                     "field" — ô chọn ngành trên trang hồ sơ.
  * @param allowAll     Cho phép chọn "All Majors". Ở Profile phải tắt: ngành là bắt
  *                     buộc nên "không ngành nào" không phải một lựa chọn hợp lệ.
  * @param currentLabel Tên hiện tạm trong lúc danh sách ngành chưa tải xong, để dòng
@@ -81,13 +79,13 @@ export default function MajorSelector({
   }, []);
 
   const activeMajor = majors.find((m) => m.majorId === Number(selectedMajorId));
-  const isGhost = variant === "ghost";
+  const isField = variant === "field";
   const label =
     activeMajor?.majorName || currentLabel || (allowAll ? "All Majors" : "Not set");
 
   if (loading || majors.length === 0) {
-    // Ghost giữ chỗ bằng chữ tĩnh để không nhảy layout; pill thì ẩn hẳn như trước.
-    if (!isGhost) return null;
+    // Field giữ chỗ bằng chữ tĩnh để không nhảy layout; pill thì ẩn hẳn như trước.
+    if (!isField) return null;
     return (
       <span className={`inline-flex items-center gap-1.5 text-sm text-gray-400 ${className}`}>
         <GraduationCapIcon className="w-3.5 h-3.5 shrink-0" />
@@ -102,10 +100,8 @@ export default function MajorSelector({
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         className={
-          isGhost
-            // -mx/-my triệt tiêu padding của nút để hộp của nó cao đúng bằng một
-            // dòng chữ, nhờ vậy nhịp dòng khớp với email/Joined ở trên.
-            ? "group inline-flex items-center gap-1.5 -mx-1.5 -my-0.5 px-1.5 py-0.5 rounded-lg text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none transition-colors cursor-pointer"
+          isField
+            ? "inline-flex w-full h-11 items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm font-medium text-gray-800 hover:border-indigo-400 focus:ring-2 focus:ring-indigo-400"
             // Be ngang CO DINH. Nut loc la diem neo tren giao dien: no phai dung
             // yen du dang chon gi. De no no theo ten nganh thi nut ben canh bi day
             // chay ngang moi lan chon, con tro dang o dung cho bong sai cho.
@@ -115,21 +111,22 @@ export default function MajorSelector({
             // Ten nganh dai hon ~18 ky tu se bi cat va dua vao tooltip. De vua han
             // ten dai nhat ("Logistics & Supply Chain Management", 35 ky tu) can
             // toi ~330px - qua rong cho mot nut loc, nen khong theo huong do.
-            : "inline-flex items-center justify-between gap-2.5 w-[210px] px-3.5 py-1.5 rounded-xl text-sm font-medium transition-all duration-200 shadow-sm border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/20 hover:border-indigo-500/50 focus:outline-none"
+            : "inline-flex items-center justify-between gap-2 w-[210px] xl:w-[250px] px-3 min-h-8 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 shadow-sm border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/20 hover:border-indigo-500/50 focus:outline-none"
         }
-        title={isGhost ? "Change major" : label}
+        aria-expanded={isOpen}
+        title={label}
       >
         {/* Icon + nhan phai dinh nhau ben trai; justify-between (pill) chi day
             chevron ve mep phai. Khong gom lai thi chu bi keo ra giua nut. */}
-        <span className={`inline-flex items-center min-w-0 ${isGhost ? "gap-1.5" : "gap-2.5"}`}>
+        <span className={`inline-flex items-center min-w-0 ${isField ? "gap-1.5" : "gap-2.5"}`}>
           <GraduationCapIcon
-            className={isGhost ? "w-3.5 h-3.5 shrink-0" : "w-4 h-4 text-indigo-600 shrink-0"}
+            className={isField ? "w-3.5 h-3.5 shrink-0" : "w-4 h-4 text-indigo-600 shrink-0"}
           />
           <span className="truncate">{label}</span>
         </span>
         <ChevronDownIcon
           className={
-            (isGhost
+            (isField
               ? "w-3 h-3 text-gray-400 group-hover:text-gray-600 "
               : "w-3.5 h-3.5 text-indigo-500 ") +
             "transition-transform duration-200 " +
@@ -141,9 +138,7 @@ export default function MajorSelector({
       {isOpen && (
         <div
           className={
-            // Pill: panel rong bang dung nut va cach 6px cho lien mach. Ghost:
-            // nut chi la mot dong chu nen panel phai tu dat be ngang.
-            (isGhost ? "mt-2 w-64 " : "mt-1.5 w-full ") +
+            "mt-1.5 w-full " +
             "absolute right-0 z-50 origin-top-right rounded-2xl bg-white border border-indigo-100 shadow-2xl py-2 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
           }
         >

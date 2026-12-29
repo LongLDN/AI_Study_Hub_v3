@@ -16,6 +16,7 @@ import java.util.List;
 public class SubjectService {
 
     private final SubjectRepository subjectRepository;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final DocumentRepository documentRepository;
     private final DocumentService documentService;
 
@@ -36,6 +37,12 @@ public class SubjectService {
 
     @Transactional
     public void deleteSubject(Integer subjectId) {
+        if (jdbc.queryForObject("""
+                SELECT CASE WHEN EXISTS (SELECT 1 FROM CURRICULUM_SUBJECT WHERE subject_id=?)
+                  OR EXISTS (SELECT 1 FROM STUDY_ADJUSTMENT WHERE replacement_id=?)
+                  THEN 1 ELSE 0 END
+                """, Integer.class, subjectId,subjectId)==1)
+            throw new com.aistudyhub.exception.BadRequestException("Course is used by a curriculum or student plan.");
         // 1. Lấy tất cả documents của subject
         List<Document> docs = documentRepository.findBySubjectId(subjectId);
 

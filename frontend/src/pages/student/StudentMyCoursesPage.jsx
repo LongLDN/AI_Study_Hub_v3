@@ -52,7 +52,6 @@ function StudentMyCoursesPage() {
         title="Your active learning stack"
         description="Track progress, revisit milestones, and continue the lessons that matter most right now."
       />
-      {error && <div className="dm-empty" style={{ color: '#dc2626' }}>{error}</div>}
       <section className="grid-2">
         <Card title="Upcoming milestones" description="Small goals for this week.">
           <div className="dm-empty">No milestones from backend yet.</div>
@@ -64,6 +63,8 @@ function StudentMyCoursesPage() {
       <section className="course-grid">
         {isLoading ? (
           <div className="dm-empty">Loading courses...</div>
+        ) : error ? (
+          <div className="error-message dm-empty">{error}</div>
         ) : courses.length === 0 ? (
           <div className="dm-empty">No courses found.</div>
         ) : (

@@ -1,4 +1,4 @@
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useHistoryContext } from "../../hooks/useHistory";
 import { documentApi, semesterApi } from "../../services/libraryApi";
@@ -38,6 +38,7 @@ const BackIcon = () => (
 export default function StudentCourseDetailPage() {
   const navigate = useNavigate();
   const params = useParams();
+  const { state } = useLocation();
   const courseId = params.courseId || "MAE101";
   const historyCtx = useHistoryContext();
   const [currentPage, setCurrentPage] = useState(1);
@@ -45,21 +46,25 @@ export default function StudentCourseDetailPage() {
   const [loading, setLoading] = useState(true);
   // Tên semester chứa subject này — lấy từ API thật trong useEffect dưới,
   // không còn tham chiếu biến mock "semesters" (đã xóa, gây lỗi runtime).
+  const [loadError, setLoadError] = useState(false);
   const [semester, setSemester] = useState("Loading...");
 
   useEffect(() => {
     // Tìm subjectId từ tên môn, sau đó lấy documents PUBLIC
+    setLoadError(false);
+    setLoading(true);
     semesterApi.getAll().then((data) => {
       for (const sem of data) {
-        const found = sem.subjects.find((s) => s.subjectName === courseId);
+        const found = sem.subjects.find((s) => state?.subjectId ? s.subjectId === state.subjectId : s.subjectName === courseId);
         if (found) {
-          setSemester(sem.semesterName);
+          setSemester(state?.semesterName || sem.semesterName);
           documentApi
             .getPublicBySubject(found.subjectId)
             .then((publicDocs) => {
               setDocs(Array.isArray(publicDocs) ? publicDocs : []);
             })
             .catch(() => {
+              setLoadError(true);
               setDocs([]);
             })
             .finally(() => {
@@ -72,8 +77,11 @@ export default function StudentCourseDetailPage() {
       setSemester("Unknown Semester");
       setDocs([]);
       setLoading(false);
+    }).catch(() => {
+      setLoadError(true);
+      setLoading(false);
     });
-  }, [courseId]);
+  }, [courseId, state]);
 
   useEffect(() => {
     if (courseId && historyCtx?.addToHistory) {
@@ -114,7 +122,7 @@ export default function StudentCourseDetailPage() {
   };
 
   return (
-    <div className="p-7 bg-gray-50">
+    <div className="student-stack p-7 bg-gray-50">
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5 text-sm text-gray-400 mb-2">
         <button
@@ -143,7 +151,7 @@ export default function StudentCourseDetailPage() {
         </h1>
       </div>
 
-      <div className="bg-white border border-gray-200 rounded-xl">
+      <div className="student-stack bg-white border border-gray-200 rounded-xl">
         <div className="grid grid-cols-[1fr_80px] px-5 py-3 border-b border-indigo-100 bg-indigo-50">
           <span className="text-[11px] font-bold tracking-wider text-gray-400 uppercase">
             Files
@@ -154,9 +162,11 @@ export default function StudentCourseDetailPage() {
         </div>
 
         {loading ? (
-          <div className="p-10 text-center text-gray-400">Loading...</div>
+          <div className="student-state text-gray-400">Loading...</div>
+        ) : loadError ? (
+          <div className="student-state error-message" role="alert">Could not load course documents.</div>
         ) : pagedDocs.length === 0 ? (
-          <div className="p-10 text-center text-gray-400">
+          <div className="student-state text-gray-400">
             No public documents available for this course.
           </div>
         ) : (
@@ -213,7 +223,7 @@ export default function StudentCourseDetailPage() {
 
       {totalPages > 1 && (
         <div className="flex items-center justify-center gap-2 mt-8">
-          <button
+          <button aria-label="Previous page" title="Previous page"
             onClick={() => goToPage(Math.max(1, currentPage - 1))}
             disabled={currentPage === 1}
             className="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:border-purple-400 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
@@ -252,7 +262,7 @@ export default function StudentCourseDetailPage() {
               </button>
             ),
           )}
-          <button
+          <button aria-label="Next page" title="Next page"
             onClick={() => goToPage(Math.min(totalPages, currentPage + 1))}
             disabled={currentPage === totalPages}
             className="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:border-purple-400 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
