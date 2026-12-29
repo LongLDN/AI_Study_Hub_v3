@@ -82,7 +82,7 @@ export default function CourseUploadModal({
               <h2 className="text-2xl font-black text-gray-900 mb-1">Create course</h2>
               <p className="text-sm text-gray-400">Add a course to one of your semesters.</p>
             </div>
-            <button onClick={onClose} className="text-gray-400 hover:text-gray-700 transition-colors mt-1">
+            <button aria-label="Close" title="Close" onClick={onClose} className="text-gray-400 hover:text-gray-700 transition-colors mt-1">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <path d="M18 6 6 18M6 6l12 12" />
               </svg>
@@ -124,7 +124,7 @@ export default function CourseUploadModal({
                 ))}
               </select>
 
-              {error && <p className="text-xs text-red-500">{error}</p>}
+              {error && <p className="error-message">{error}</p>}
             </div>
           </div>
 
@@ -158,7 +158,7 @@ export default function CourseUploadModal({
               {isLocked ? `Add new resources to ${courseId}` : "Add a document to your library"}
             </p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-700 transition-colors mt-1">
+          <button aria-label="Close" title="Close" onClick={onClose} className="text-gray-400 hover:text-gray-700 transition-colors mt-1">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M18 6 6 18M6 6l12 12" />
             </svg>

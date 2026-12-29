@@ -36,7 +36,7 @@ export default function EditDocumentModal({ doc, onClose, onSave }) {
               {doc.documentName || doc.name}
             </p>
           </div>
-          <button
+          <button aria-label="Close" title="Close"
             onClick={onClose}
             disabled={saving}
             className="text-gray-400 hover:text-gray-700 transition-colors mt-1 disabled:opacity-50"
@@ -68,7 +68,7 @@ export default function EditDocumentModal({ doc, onClose, onSave }) {
             />
           </div>
 
-          {error && <p className="text-sm text-red-600 -mt-1">{error}</p>}
+          {error && <p className="error-message -mt-1">{error}</p>}
 
           <div className="flex items-center gap-3 p-3.5 bg-gray-50 rounded-xl border border-gray-100">
             <svg

@@ -1,5 +1,8 @@
-﻿import { useState, useEffect } from "react";
-import { documentApi, libraryApi } from "../../services/libraryApi";
+﻿import { useRef, useState } from "react";
+import { FileUp, LockKeyhole } from "lucide-react";
+import { documentApi } from "../../services/libraryApi";
+import useUploadCourse from "../../hooks/useUploadCourse";
+import UploadCoursePicker from "./UploadCoursePicker";
 import UpgradePricingModal from "./UpgradePricingModal";
 import { formatStorageBytes } from "../../utils/formatStorage";
 
@@ -27,51 +30,17 @@ function parseStorageLimitError(message) {
   };
 }
 
-/** Bỏ đuôi mở rộng để đổ vào ô title — người dùng vẫn sửa được. */
-function titleFromFileName(fileName = "") {
-  return fileName.replace(/\.[^.]+$/, "").trim();
-}
-
-/**
- * Modal upload tài liệu vào một môn.
- *
- * Môn luôn đến từ ngữ cảnh trang gọi nó — người dùng đã đi qua các trang chọn
- * trước khi tới đây, nên modal không hỏi lại đích đến.
- */
-export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
+export default function LibraryUploadModal({ currentCourse, onClose, onUploaded }) {
   const userId = getCurrentUserId();
-
-  const [file, setFile] = useState(null);
-  const [title, setTitle] = useState("");
+  const fileInput = useRef(null);
+  const { file, pickFile, title, setTitle, quota, picker, subjectId, selected } =
+    useUploadCourse(userId, currentCourse);
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState("");
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  const [quota, setQuota] = useState(null);
-
   const limitInfo = parseStorageLimitError(error);
-
-  useEffect(() => {
-    let cancelled = false;
-    libraryApi
-      .getOverview(userId)
-      .then((overview) => {
-        if (cancelled) return;
-        setQuota({
-          usedBytes: Number(overview?.totalStorageBytes ?? 0),
-          maxBytes: Number(overview?.maxStorageBytes ?? 0),
-        });
-      })
-      .catch(() => {
-        // Không chặn upload chỉ vì không đọc được hạn mức — server vẫn kiểm lại.
-        if (!cancelled) setQuota(null);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]);
 
   const freeBytes = quota ? Math.max(quota.maxBytes - quota.usedBytes, 0) : null;
   // File PDF được lưu nguyên kích thước nên chặn được chắc chắn. Các định dạng khác
@@ -82,14 +51,13 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
   const blockUpload = tooBig && isExactSize;
 
   function handlePickFile(picked) {
-    if (!picked) return;
-    setFile(picked);
-    // Chỉ điền khi ô còn trống để không đè lên tiêu đề người dùng đã tự gõ.
-    setTitle((prev) => (prev.trim() ? prev : titleFromFileName(picked.name)));
+    if (!picked || uploading) return;
+    setError("");
+    pickFile(picked);
   }
 
   async function handleUpload() {
-    if (!file || !title.trim() || !subjectId) return;
+    if (!file || !title.trim() || !subjectId || uploading || blockUpload) return;
     setUploading(true);
     setUploadPercent(0);
     setError("");
@@ -103,7 +71,7 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
         "PRIVATE",
         setUploadPercent,
       );
-      onUploaded?.(newDoc);
+      onUploaded?.(newDoc, selected);
       setUploading(false);
     } catch (err) {
       setUploading(false);
@@ -114,20 +82,20 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="bg-white rounded-2xl w-full max-w-[540px] mx-4 shadow-2xl overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-label="Upload Document"
+        className="flex flex-col max-h-[94dvh] bg-white rounded-2xl w-full max-w-[540px] mx-4 shadow-2xl overflow-hidden">
         <div className="flex items-start justify-between px-7 pt-7 pb-5 border-b border-gray-100">
           <div>
             <h2 className="text-2xl font-black text-gray-900 mb-1">
               Upload Document
             </h2>
-            <p className="text-sm text-gray-400">
-              Add a document to this course.{" "}
-              <span className="text-gray-500 font-medium">
-                Documents are private by default.
-              </span>
+            <p className="flex items-center gap-1.5 text-sm text-gray-500">
+              <LockKeyhole size={14} aria-hidden="true" /> Private by default. You can request public access later.
             </p>
           </div>
           <button
+            aria-label="Close"
+            disabled={uploading}
             onClick={onClose}
             className="text-gray-400 hover:text-gray-700 transition-colors mt-1"
           >
@@ -137,9 +105,10 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
           </button>
         </div>
 
-        <div className="px-7 py-6 flex flex-col gap-5">
-          {/* Drop zone */}
-          <div
+        <div className="overflow-y-auto overscroll-contain px-7 py-5 flex flex-col gap-4">
+          <button
+            type="button"
+            disabled={uploading}
             onDragOver={(e) => {
               e.preventDefault();
               setDragOver(true);
@@ -150,29 +119,26 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
               setDragOver(false);
               handlePickFile(e.dataTransfer.files[0]);
             }}
-            onClick={() => document.getElementById("lib-file-input").click()}
+            onClick={() => fileInput.current?.click()}
             className={
-              "border-2 border-dashed rounded-2xl py-9 px-6 flex flex-col items-center gap-3 cursor-pointer transition-all " +
+              "shrink-0 border-2 border-dashed rounded-2xl flex items-center cursor-pointer transition-all " +
+              (file ? "gap-3 px-4 py-3 " : "flex-col gap-2 py-6 px-5 ") +
               (dragOver
                 ? "border-indigo-400 bg-indigo-50"
                 : "border-indigo-200 bg-indigo-50/40 hover:bg-indigo-50 hover:border-indigo-300")
             }
           >
-            <div className="w-14 h-14 rounded-full bg-indigo-100 flex items-center justify-center">
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" strokeWidth="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="12" y1="18" x2="12" y2="12" />
-                <polyline points="9 15 12 12 15 15" />
-              </svg>
-            </div>
+            <span className="shrink-0 rounded-full p-3 bg-indigo-100 text-indigo-600">
+              <FileUp size={file ? 20 : 26} aria-hidden="true" />
+            </span>
             {file ? (
-              <div className="text-center">
-                <p className="text-sm font-bold text-indigo-700">{file.name}</p>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {(file.size / 1024 / 1024).toFixed(2)} MB
-                </p>
-              </div>
+              <>
+                <span className="min-w-0 flex-1 text-left">
+                  <span title={file.name} className="block truncate text-sm font-bold text-indigo-700">{file.name}</span>
+                  <span className="block text-xs text-gray-500 mt-0.5">{formatStorageBytes(file.size)}</span>
+                </span>
+                <span className="text-xs text-indigo-600 font-semibold">Change</span>
+              </>
             ) : (
               <>
                 <p className="text-[15px] font-semibold text-gray-800 text-center">
@@ -186,22 +152,25 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
                 </p>
               </>
             )}
-            <input
-              id="lib-file-input"
-              type="file"
-              className="hidden"
-              accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg"
-              onChange={(e) => handlePickFile(e.target.files[0])}
-            />
-          </div>
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            disabled={uploading}
+            className="hidden"
+            accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg"
+            onChange={(e) => handlePickFile(e.target.files[0])}
+          />
 
           {/* Title */}
           <div className="flex flex-col gap-2">
-            <label className="text-sm font-bold text-gray-800">
+            <label htmlFor="upload-doc-title" className="text-sm font-bold text-gray-800">
               Document Title
             </label>
             <input
               type="text"
+              id="upload-doc-title"
+              disabled={uploading}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. DBI202 Slide Chapter 1"
@@ -209,35 +178,11 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
             />
           </div>
 
-          {/* Private notice */}
-          <div className="flex items-center gap-2.5 px-4 py-3 bg-gray-50 rounded-xl border border-gray-200">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
-            <p className="text-sm text-gray-500">
-              This document will be{" "}
-              <span className="font-semibold text-gray-700">Private</span>. You
-              can request to make it public after uploading.
-            </p>
-          </div>
-
-          {/* Hạn mức hiện tại — cho người dùng biết trước khi chọn file, không phải
-              đợi upload xong mới nhận lỗi. Chỉ hiện khi chưa có lỗi quota từ server. */}
-          {quota && quota.maxBytes > 0 && !limitInfo && (
-            <div className="text-xs text-gray-500 px-1">
-              <span>
-                Storage:{" "}
-                <span className="font-semibold text-gray-700">
-                  {formatStorageBytes(quota.usedBytes)}
-                </span>{" "}
-                of {formatStorageBytes(quota.maxBytes)} used
-              </span>
-            </div>
-          )}
+          <UploadCoursePicker {...picker} disabled={uploading} />
 
           {tooBig && !limitInfo && (
             <div
+              role="alert"
               className={
                 "p-3 rounded-xl border " +
                 (blockUpload
@@ -260,7 +205,7 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
 
           {/* Storage limit error */}
           {limitInfo ? (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
+            <div role="alert" className="p-4 bg-amber-50 border border-amber-200 rounded-xl">
               <p className="text-sm font-bold text-amber-800 mb-1">
                 Storage Limit Reached
               </p>
@@ -296,22 +241,28 @@ export default function LibraryUploadModal({ subjectId, onClose, onUploaded }) {
               </button>
             </div>
           ) : error ? (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-xl">
-              <p className="text-xs font-semibold text-red-600">{error}</p>
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 rounded-xl">
+              <p className="error-message">{error}</p>
             </div>
           ) : null}
         </div>
 
-        <div className="flex items-center justify-end gap-4 px-7 py-5 bg-gray-50 border-t border-gray-100">
+        <div className="flex flex-wrap items-center justify-end gap-2 px-7 py-4 bg-gray-50 border-t border-gray-100">
+          {quota && quota.maxBytes > 0 && (
+            <span className="mr-auto text-xs text-gray-500">
+              <strong>{formatStorageBytes(quota.usedBytes)}</strong> of {formatStorageBytes(quota.maxBytes)} used
+            </span>
+          )}
           <button
             onClick={onClose}
+            disabled={uploading}
             className="text-sm font-semibold text-gray-500 hover:text-gray-800 transition-colors px-3 py-2"
           >
             Cancel
           </button>
           <button
             onClick={handleUpload}
-            disabled={!file || !title.trim() || uploading || blockUpload}
+            disabled={!file || !title.trim() || !subjectId || uploading || blockUpload}
             className="flex items-center gap-2 px-6 py-3 bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-bold rounded-full transition-colors"
           >
             {uploading

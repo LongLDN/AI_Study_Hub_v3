@@ -3,7 +3,7 @@ import { useState, useMemo } from "react";
 import CourseUploadModal from "../../components/common/CourseUploadModal";
 import { useHistoryContext } from "../../hooks/useHistory";
 import DocumentActionMenu from "../../components/common/DocumentActionMenu";
-import ConfirmDialog from "../../components/common/ConfirmDialog";
+import ConfirmModal from "../../components/common/ConfirmModal";
 import EditDocumentModal from "../../components/common/EditDocumentModal";
 
 const ITEMS_PER_PAGE = 9;
@@ -110,8 +110,8 @@ export default function StudentCoursesPage() {
       )}
 
       {dialog && (
-        <ConfirmDialog
-          type="delete"
+        <ConfirmModal
+          danger
           fileName={dialog.doc.name}
           onCancel={() => setDialog(null)}
           onConfirm={() => {
@@ -240,7 +240,7 @@ export default function StudentCoursesPage() {
 
       {/* Pagination */}
       <div className="flex items-center justify-center gap-2 mt-8">
-        <button
+        <button aria-label="Previous page" title="Previous page"
           onClick={() => goToPage(Math.max(1, currentPage - 1))}
           disabled={currentPage === 1}
           className="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:border-purple-400 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
@@ -281,7 +281,7 @@ export default function StudentCoursesPage() {
           ),
         )}
 
-        <button
+        <button aria-label="Next page" title="Next page"
           onClick={() => goToPage(Math.min(totalPages, currentPage + 1))}
           disabled={currentPage === totalPages}
           className="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-500 hover:border-purple-400 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all"

@@ -18,26 +18,26 @@ function SubmitQuizModal({
     >
       <div
         className="bg-white rounded-2xl w-full max-w-md mx-4 overflow-hidden"
-        style={{ border: "1px solid #e5e7eb" }}
+        style={{ border: "1px solid var(--dark-border, #e5e7eb)" }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-start justify-between px-6 pt-6 pb-4">
           <div>
-            <h2 className="text-xl font-black" style={{ color: "#111827" }}>
+            <h2 className="text-xl font-black" style={{ color: "var(--dark-title, #111827)" }}>
               Submit Quiz?
             </h2>
-            <p className="text-sm mt-0.5" style={{ color: "#6b7280" }}>
+            <p className="text-sm mt-0.5" style={{ color: "var(--dark-muted, #6b7280)" }}>
               {unanswered === 0
                 ? "You have completed all questions."
                 : `You still have ${unanswered} unanswered question${unanswered > 1 ? "s" : ""}.`}
             </p>
           </div>
-          <button
+          <button aria-label="Close" title="Close"
             type="button"
             onClick={onClose}
             className="p-1 rounded-lg hover:bg-gray-100 transition-colors ml-4 flex-shrink-0"
-            style={{ color: "#9ca3af" }}
+            style={{ color: "var(--dark-muted, #9ca3af)" }}
           >
             <svg
               width="18"
@@ -53,21 +53,21 @@ function SubmitQuizModal({
         </div>
 
         {/* Divider */}
-        <div style={{ height: "1px", background: "#f3f4f6" }} />
+        <div style={{ height: "1px", background: "var(--dark-inset, #f3f4f6)" }} />
 
         {/* Stats */}
         <div className="px-6 py-5">
           <div
             className="flex rounded-xl overflow-hidden"
-            style={{ border: "1px solid #e5e7eb" }}
+            style={{ border: "1px solid var(--dark-border, #e5e7eb)" }}
           >
             <div
               className="flex-1 px-4 py-3 text-center"
-              style={{ borderRight: "1px solid #e5e7eb" }}
+              style={{ borderRight: "1px solid var(--dark-border, #e5e7eb)" }}
             >
               <p
                 className="text-[10px] font-bold uppercase tracking-widest mb-1"
-                style={{ color: "#9ca3af" }}
+                style={{ color: "var(--dark-muted, #9ca3af)" }}
               >
                 Answered
               </p>
@@ -77,26 +77,26 @@ function SubmitQuizModal({
             </div>
             <div
               className="flex-1 px-4 py-3 text-center"
-              style={{ borderRight: "1px solid #e5e7eb" }}
+              style={{ borderRight: "1px solid var(--dark-border, #e5e7eb)" }}
             >
               <p
                 className="text-[10px] font-bold uppercase tracking-widest mb-1"
-                style={{ color: "#9ca3af" }}
+                style={{ color: "var(--dark-muted, #9ca3af)" }}
               >
                 Unanswered
               </p>
-              <p className="text-lg font-black" style={{ color: "#111827" }}>
+              <p className="text-lg font-black" style={{ color: "var(--dark-title, #111827)" }}>
                 {unanswered}
               </p>
             </div>
             <div className="flex-1 px-4 py-3 text-center">
               <p
                 className="text-[10px] font-bold uppercase tracking-widest mb-1"
-                style={{ color: "#9ca3af" }}
+                style={{ color: "var(--dark-muted, #9ca3af)" }}
               >
                 Time Used
               </p>
-              <p className="text-lg font-black" style={{ color: "#111827" }}>
+              <p className="text-lg font-black" style={{ color: "var(--dark-title, #111827)" }}>
                 {minutes}m {secs}s
               </p>
             </div>
@@ -117,7 +117,7 @@ function SubmitQuizModal({
               <line x1="12" y1="8" x2="12" y2="12" />
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
-            <p className="text-sm" style={{ color: "#6b7280" }}>
+            <p className="text-sm" style={{ color: "var(--dark-muted, #6b7280)" }}>
               You have answered all questions. Once submitted, your answers
               cannot be changed.
             </p>
@@ -139,7 +139,7 @@ function SubmitQuizModal({
             type="button"
             onClick={onClose}
             className="w-full py-2.5 text-sm font-semibold transition-colors"
-            style={{ color: "#6b7280" }}
+            style={{ color: "var(--dark-muted, #6b7280)" }}
           >
             Back to Review
           </button>

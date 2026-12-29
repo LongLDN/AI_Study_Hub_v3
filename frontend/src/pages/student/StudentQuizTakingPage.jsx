@@ -59,7 +59,10 @@ function StudentQuizTakingPage() {
 
   const questions = test?.questions || [];
   const currentQuestion = questions[currentIndex];
-  const answeredCount = Object.keys(answers).length;
+  const answeredQuestionIds = new Set(questions.filter((question) =>
+    question.options.some((option) => option.id === answers[question.id]),
+  ).map((question) => question.id));
+  const answeredCount = answeredQuestionIds.size;
   const totalSeconds = test ? Number(test.timeLimit || 20) * 60 : 0;
   const timeSpent = useMemo(
     () => Math.max(0, totalSeconds - secondsLeft),
@@ -120,21 +123,19 @@ function StudentQuizTakingPage() {
   if (loading)
     return (
       <div
-        className="flex items-center justify-center h-64 text-sm"
-        style={{ color: "#9ca3af" }}
+        className="student-state text-sm"
+        style={{ color: "var(--dark-muted, #9ca3af)" }}
       >
         Loading quiz...
       </div>
     );
   if (error && !test)
     return (
-      <div className="p-7">
-        <div
-          className="mb-4 px-4 py-3 rounded-xl text-sm"
+      <div className="student-state p-7">
+        <div className="error-message mb-4 px-4 py-3 rounded-xl"
           style={{
-            background: "#fef2f2",
+            background: "var(--dark-danger-bg, #fef2f2)",
             border: "1px solid #fecaca",
-            color: "#dc2626",
           }}
         >
           {error}
@@ -150,15 +151,15 @@ function StudentQuizTakingPage() {
   if (!currentQuestion)
     return (
       <div
-        className="flex items-center justify-center h-64 text-sm"
-        style={{ color: "#9ca3af" }}
+        className="student-state text-sm"
+        style={{ color: "var(--dark-muted, #9ca3af)" }}
       >
         This quiz has no questions.
       </div>
     );
 
   return (
-    <div style={{ background: "#f5f6fa", minHeight: "calc(100vh - 64px)" }}>
+    <div style={{ background: "var(--dark-inset, #f5f6fa)", minHeight: "calc(100vh - 64px)" }}>
       {/* Submit modal */}
       {showModal && (
         <SubmitQuizModal
@@ -173,38 +174,43 @@ function StudentQuizTakingPage() {
 
       {/* â”€â”€ Sub-topbar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div
-        style={{ background: "#fff", borderBottom: "1px solid #e5e7eb" }}
-        className="px-7 py-3 flex items-center justify-between"
+        style={{ background: "var(--color-surface)", borderBottom: "1px solid var(--dark-border, #e5e7eb)" }}
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-5 sm:px-6"
       >
         <div>
           <p
             className="text-[10px] font-semibold uppercase tracking-widest"
-            style={{ color: "#9ca3af" }}
+            style={{ color: "var(--dark-muted, #9ca3af)" }}
           >
             Practice Test
           </p>
-          <h1 className="text-sm font-bold" style={{ color: "#111827" }}>
+          <h1 className="text-sm font-bold" style={{ color: "var(--dark-title, #111827)" }}>
             {test.title}
           </h1>
         </div>
 
         {/* Progress */}
-        <div className="flex items-center gap-3 flex-1 mx-8">
+        <div className="col-span-2 row-start-2 flex min-w-0 items-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">
           <span
             className="text-sm font-bold flex-shrink-0"
-            style={{ color: "#6366f1" }}
+            style={{ color: "var(--dark-accent, #6366f1)" }}
           >
-            {currentIndex + 1}/{questions.length}
+            {answeredCount}/{questions.length}
           </span>
           <div
             className="flex-1 h-1 rounded-full overflow-hidden"
-            style={{ background: "#e5e7eb" }}
+            role="progressbar"
+            aria-label="Questions answered"
+            aria-valuemin={0}
+            aria-valuemax={questions.length}
+            aria-valuenow={answeredCount}
+            style={{ background: "var(--dark-border, #e5e7eb)" }}
           >
             <div
               className="h-1 rounded-full transition-all duration-300"
               style={{
                 background: "#6366f1",
-                width: `${Math.round(((currentIndex + 1) / questions.length) * 100)}%`,
+                width: `${Math.round((answeredCount / questions.length) * 100)}%`,
               }}
             />
           </div>
@@ -218,7 +224,7 @@ function StudentQuizTakingPage() {
               height="15"
               viewBox="0 0 24 24"
               fill="none"
-              stroke={isUrgent ? "#ef4444" : "#6b7280"}
+              stroke={isUrgent ? "#ef4444" : "var(--dark-muted, #6b7280)"}
               strokeWidth="2"
             >
               <circle cx="12" cy="12" r="10" />
@@ -226,7 +232,7 @@ function StudentQuizTakingPage() {
             </svg>
             <span
               className="text-sm font-semibold tabular-nums"
-              style={{ color: isUrgent ? "#ef4444" : "#374151" }}
+              style={{ color: isUrgent ? "var(--dark-danger, #ef4444)" : "var(--dark-copy, #374151)" }}
             >
               {minutes}:{secs}
             </span>
@@ -236,8 +242,8 @@ function StudentQuizTakingPage() {
             onClick={() => setShowModal(true)}
             className="px-4 py-1.5 text-sm font-semibold rounded-full transition-colors"
             style={{
-              background: "#ede9fe",
-              color: "#6366f1",
+              background: "var(--dark-selected, #ede9fe)",
+              color: "var(--dark-accent, #6366f1)",
               border: "1px solid #c4b5fd",
             }}
           >
@@ -247,12 +253,10 @@ function StudentQuizTakingPage() {
       </div>
 
       {error && (
-        <div
-          className="mx-7 mt-4 px-4 py-3 rounded-xl text-sm"
+        <div className="error-message mx-7 mt-4 px-4 py-3 rounded-xl"
           style={{
-            background: "#fef2f2",
+            background: "var(--dark-danger-bg, #fef2f2)",
             border: "1px solid #fecaca",
-            color: "#dc2626",
           }}
         >
           {error}
@@ -260,30 +264,30 @@ function StudentQuizTakingPage() {
       )}
 
       {/* â”€â”€ Main content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      <div className="flex gap-5 p-7" style={{ alignItems: "flex-start" }}>
+      <div className="grid items-start gap-4 p-3 sm:p-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:p-5">
         {/* Question card */}
         <div
-          className="flex-1 bg-white rounded-2xl flex flex-col"
-          style={{ border: "1px solid #e5e7eb", minHeight: "520px" }}
+          className="min-w-0 bg-white rounded-2xl lg:col-start-2 lg:row-start-1"
+          style={{ border: "1px solid var(--dark-border, #e5e7eb)" }}
         >
-          <div className="flex-1 p-8">
-            <div className="mb-6">
+          <div className="p-4 sm:p-5">
+            <div className="mb-3">
               <span
                 className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider"
-                style={{ background: "#ede9fe", color: "#6366f1" }}
+                style={{ background: "var(--dark-selected, #ede9fe)", color: "var(--dark-accent, #6366f1)" }}
               >
                 Question {currentIndex + 1}
               </span>
             </div>
 
             <h2
-              className="text-xl font-black leading-snug mb-8"
-              style={{ color: "#111827" }}
+              className="mb-4 text-lg font-bold leading-snug sm:text-xl"
+              style={{ color: "var(--dark-title, #111827)" }}
             >
               {currentQuestion.question}
             </h2>
 
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
               {currentQuestion.options.map((option) => {
                 const selected = answers[currentQuestion.id] === option.id;
                 return (
@@ -291,13 +295,14 @@ function StudentQuizTakingPage() {
                     key={option.id}
                     type="button"
                     onClick={() => chooseAnswer(currentQuestion.id, option.id)}
-                    className="flex items-center gap-3 px-5 py-4 rounded-xl text-sm text-left transition-all"
+                    aria-pressed={selected}
+                    className="flex min-h-11 items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors sm:px-4"
                     style={{
                       border: selected
                         ? "1.5px solid #6366f1"
-                        : "1px solid #e5e7eb",
-                      background: selected ? "#f5f3ff" : "#fff",
-                      color: selected ? "#4f46e5" : "#374151",
+                        : "1px solid var(--dark-border, #e5e7eb)",
+                      background: selected ? "var(--dark-selected, #f5f3ff)" : "var(--color-surface)",
+                      color: selected ? "var(--dark-accent, #4f46e5)" : "var(--dark-copy, #374151)",
                       fontWeight: selected ? 600 : 400,
                     }}
                   >
@@ -306,8 +311,8 @@ function StudentQuizTakingPage() {
                       style={{
                         border: selected
                           ? "5px solid #6366f1"
-                          : "1.5px solid #d1d5db",
-                        background: "#fff",
+                          : "1.5px solid var(--dark-control, #d1d5db)",
+                        background: "var(--color-surface)",
                         flexShrink: 0,
                         minWidth: "20px",
                         minHeight: "20px",
@@ -341,8 +346,8 @@ function StudentQuizTakingPage() {
 
           {/* Nav buttons */}
           <div
-            className="flex items-center justify-between px-8 py-5"
-            style={{ borderTop: "1px solid #f3f4f6" }}
+            className="flex items-center justify-between px-4 py-2.5 sm:px-5"
+            style={{ borderTop: "1px solid var(--dark-border, #f3f4f6)" }}
           >
             <button
               type="button"
@@ -350,9 +355,9 @@ function StudentQuizTakingPage() {
               onClick={() => goToQuestion(currentIndex - 1)}
               className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl transition-colors"
               style={{
-                border: "1px solid #e5e7eb",
-                background: "#fff",
-                color: currentIndex === 0 ? "#d1d5db" : "#374151",
+                border: "1px solid var(--dark-border, #e5e7eb)",
+                background: "var(--color-surface)",
+                color: currentIndex === 0 ? "#d1d5db" : "var(--dark-copy, #374151)",
                 cursor: currentIndex === 0 ? "not-allowed" : "pointer",
               }}
             >
@@ -403,15 +408,18 @@ function StudentQuizTakingPage() {
 
         {/* Question Map */}
         <div
-          className="flex-shrink-0 bg-white rounded-2xl shadow-sm"
-          style={{ width: "310px", border: "1px solid #e9e7f0" }}
+          className="min-w-0 bg-white rounded-2xl shadow-sm lg:col-start-1 lg:row-start-1"
+          style={{ border: "1px solid var(--dark-control, #cbd5e1)" }}
         >
-          <div className="flex items-center justify-between px-5 pt-5 pb-3">
-            <h2 className="text-sm font-bold" style={{ color: "#111827" }}>
+          <div className="flex items-center justify-between px-3 pt-3 pb-2">
+            <h2 className="text-sm font-bold" style={{ color: "var(--dark-title, #111827)" }}>
               Question Map
             </h2>
             <button
               type="button"
+              aria-label="Flag question"
+              aria-pressed={!!flagged[currentQuestion.id]}
+              title={flagged[currentQuestion.id] ? "Remove flag" : "Flag question for review"}
               onClick={() => toggleFlag(currentQuestion.id)}
               className="p-1 rounded-lg transition-colors hover:bg-gray-50"
             >
@@ -420,7 +428,7 @@ function StudentQuizTakingPage() {
                 height="16"
                 viewBox="0 0 24 24"
                 fill={flagged[currentQuestion.id] ? "#ef4444" : "none"}
-                stroke={flagged[currentQuestion.id] ? "#ef4444" : "#9ca3af"}
+                stroke={flagged[currentQuestion.id] ? "#ef4444" : "var(--dark-muted, #9ca3af)"}
                 strokeWidth="2"
               >
                 <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
@@ -430,15 +438,15 @@ function StudentQuizTakingPage() {
           </div>
 
           {/* Legend */}
-          <div className="flex items-center gap-3 px-5 pb-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-3">
             <div className="flex items-center gap-1.5">
               <span
                 className="w-2.5 h-2.5 rounded-full"
-                style={{ background: "#d1d5db" }}
+                style={{ background: "var(--dark-control, #d1d5db)" }}
               />
               <span
-                className="text-[9px] font-bold uppercase tracking-wider"
-                style={{ color: "#9ca3af" }}
+                className="text-[11px] font-semibold"
+                style={{ color: "var(--dark-muted, #9ca3af)" }}
               >
                 Unanswered
               </span>
@@ -449,8 +457,8 @@ function StudentQuizTakingPage() {
                 style={{ background: "#6ee7b7" }}
               />
               <span
-                className="text-[9px] font-bold uppercase tracking-wider"
-                style={{ color: "#9ca3af" }}
+                className="text-[11px] font-semibold"
+                style={{ color: "var(--dark-muted, #9ca3af)" }}
               >
                 Answered
               </span>
@@ -458,9 +466,9 @@ function StudentQuizTakingPage() {
           </div>
 
           {/* Grid */}
-          <div className="px-5 pb-5 grid grid-cols-5 gap-2">
+          <div className="grid grid-cols-5 gap-1.5 px-3 pb-3 sm:max-lg:grid-cols-10">
             {questions.map((q, index) => {
-              const isAnswered = !!answers[q.id];
+              const isAnswered = answeredQuestionIds.has(q.id);
               const isCurrent = index === currentIndex;
               const isFlaggedQ = flagged[q.id];
               return (
@@ -468,16 +476,17 @@ function StudentQuizTakingPage() {
                   key={q.id}
                   type="button"
                   onClick={() => goToQuestion(index)}
-                  className="relative aspect-square w-full rounded-lg text-xs font-semibold transition-all hover:-translate-y-0.5 hover:shadow-sm"
+                  aria-current={isCurrent ? "step" : undefined}
+                  aria-label={`Question ${index + 1}, ${isAnswered ? "answered" : "unanswered"}${isFlaggedQ ? ", flagged" : ""}`}
+                  className="relative h-9 w-full rounded-lg text-sm font-semibold transition-colors hover:brightness-110"
                   style={{
-                    background: isAnswered ? "#ecfdf5" : "#ffffff",
-                    color: isAnswered ? "#059669" : "#5f6070",
-                    borderRadius: "10px",
+                    background: isAnswered ? "var(--dark-success-bg, #ecfdf5)" : "var(--dark-inset, #f1f5f9)",
+                    color: isAnswered ? "var(--dark-success, #047857)" : "var(--dark-copy, #334155)",
                     border: isCurrent
-                      ? "2px solid #7c3aed"
+                      ? "2px solid var(--dark-accent, #6366f1)"
                       : isAnswered
-                        ? "1px solid #a7f3d0"
-                        : "1px solid #ddd8e8",
+                        ? "1px solid var(--dark-success, #6ee7b7)"
+                        : "1px solid var(--dark-control, #cbd5e1)",
                     boxShadow: isCurrent
                       ? "0 0 0 3px rgba(124, 58, 237, 0.12)"
                       : "none",

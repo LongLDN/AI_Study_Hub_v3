@@ -185,7 +185,7 @@ const FileIcon = ({ type }) => {
         ? "#3b82f6"
         : type === "pptx"
           ? "#f97316"
-          : "#6b7280";
+          : "var(--dark-muted, #6b7280)";
   return (
     <svg
       width="18"
@@ -364,7 +364,7 @@ export default function StudentSharedWithMePage() {
   }
 
   return (
-    <div className="p-7 bg-gray-50">
+    <div className="student-stack p-7 bg-gray-50">
       {notice && (
         <VisibilityNoticeModal
           title={notice.title}
@@ -392,18 +392,18 @@ export default function StudentSharedWithMePage() {
       </div>
 
       {/* Content */}
-      <div className="bg-white rounded-2xl border border-gray-200">
+      <div className="student-stack bg-white rounded-2xl border border-gray-200">
         {loading ? (
-          <div className="flex items-center justify-center py-16 text-sm text-gray-400">
+          <div className="student-state text-sm text-gray-400">
             Loading...
           </div>
         ) : error ? (
-          <div className="flex items-center justify-center py-16 text-sm text-red-500">
+          <div className="student-state error-message" role="alert">
             {error}
           </div>
         ) : items.length === 0 ? (
           /* Empty state */
-          <div className="flex flex-col items-center justify-center py-20 px-6 text-center">
+          <div className="student-state">
             <div className="w-16 h-16 rounded-2xl bg-indigo-50 flex items-center justify-center mb-4">
               <svg
                 width="28"

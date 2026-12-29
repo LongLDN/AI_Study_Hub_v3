@@ -55,7 +55,7 @@ public class ChatSessionRepository {
             PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO CHAT_SESSION (user_id, document_id, session_title, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?)
-                """, Statement.RETURN_GENERATED_KEYS);
+                """, new String[]{"session_id"});
             ps.setInt(1, userId);
             if (documentId == null) ps.setNull(2, Types.INTEGER); else ps.setInt(2, documentId);
             ps.setString(3, title);

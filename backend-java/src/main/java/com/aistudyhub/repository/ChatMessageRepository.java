@@ -35,13 +35,13 @@ public class ChatMessageRepository {
 
     public List<String> findLatestSourcesJsonBySessionId(Integer sessionId) {
         return jdbc.queryForList("""
-            SELECT TOP 1 sources_json
+            SELECT sources_json
             FROM CHAT_MESSAGE
             WHERE session_id = ?
               AND session_type = 'assistant'
               AND sources_json IS NOT NULL
               AND LTRIM(RTRIM(sources_json)) <> ''
-            ORDER BY created_at DESC, message_id DESC
+            ORDER BY created_at DESC, message_id DESC LIMIT 1
             """, String.class, sessionId);
     }
 

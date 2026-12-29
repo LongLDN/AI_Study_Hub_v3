@@ -549,7 +549,7 @@ export default function StudentDocumentViewPage({ _sharedDoc, _shareToken } = {}
         {/* Sub-header */}
         <div className="flex items-center justify-between px-6 py-3 border-b border-gray-200 bg-white flex-shrink-0">
           <div className="flex items-center gap-3">
-            <button
+            <button aria-label="Go back" title="Go back"
               onClick={() => navigate(-1)}
               className="text-gray-400 hover:text-gray-700 transition-colors"
             >
@@ -686,7 +686,7 @@ export default function StudentDocumentViewPage({ _sharedDoc, _shareToken } = {}
               </div>
               <div className="px-4 py-3 border-t border-gray-100 flex items-center gap-2">
                 <input type="text" value={message} onChange={(e) => setMessage(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleSend()} placeholder="Comment" className="flex-1 text-sm px-3 py-2 rounded-xl border border-gray-200 outline-none focus:border-indigo-400 placeholder-gray-400 transition-all" />
-                <button onClick={handleSend} disabled={commentSending} className="w-9 h-9 bg-indigo-600 hover:bg-indigo-700 rounded-xl flex items-center justify-center text-white transition-colors flex-shrink-0 disabled:opacity-50">
+                <button aria-label="Send comment" title="Send comment" onClick={handleSend} disabled={commentSending} className="w-9 h-9 bg-indigo-600 hover:bg-indigo-700 rounded-xl flex items-center justify-center text-white transition-colors flex-shrink-0 disabled:opacity-50">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
                 </button>
               </div>
@@ -704,7 +704,7 @@ export default function StudentDocumentViewPage({ _sharedDoc, _shareToken } = {}
     <div className="flex flex-col bg-white flex-1 min-h-0">
       <div className="flex items-center justify-between px-6 py-3 border-b border-gray-200 bg-white flex-shrink-0">
         <div className="flex items-center gap-3">
-          <button
+          <button aria-label="Go back" title="Go back"
             onClick={() => navigate(-1)}
             className="text-gray-400 hover:text-gray-700 transition-colors"
           >
@@ -780,7 +780,7 @@ export default function StudentDocumentViewPage({ _sharedDoc, _shareToken } = {}
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                   <polyline points="14 2 14 8 20 8" />
                 </svg>
-                <p className="text-sm">{fileError || (canLoadFile ? "Loading preview..." : "No preview available")}</p>
+                <p className={fileError ? "error-message" : "text-sm"}>{fileError || (canLoadFile ? "Loading preview..." : "No preview available")}</p>
               </div>
             </div>
           )}
@@ -851,7 +851,7 @@ export default function StudentDocumentViewPage({ _sharedDoc, _shareToken } = {}
                     // rộng hơn panel 340px nên tràn ngang và đẻ ra thanh cuộn thứ hai.
                     "text-sm leading-relaxed mb-4 break-words " +
                     (aiSummary.status === "error"
-                      ? "text-red-500"
+                      ? "error-message"
                       : "text-gray-600")
                   }
                 >
@@ -914,7 +914,7 @@ export default function StudentDocumentViewPage({ _sharedDoc, _shareToken } = {}
                       </div>
                       {String(getCurrentUser().userId) === String(c.userId) && (
                         <div className="relative">
-                          <button
+                          <button aria-label="Comment actions" title="Comment actions" aria-expanded={activeDropdown === c.id}
                             onClick={() => setActiveDropdown(activeDropdown === c.id ? null : c.id)}
                             className="w-6 h-6 flex items-center justify-center rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 transition-colors"
                           >
@@ -969,7 +969,7 @@ export default function StudentDocumentViewPage({ _sharedDoc, _shareToken } = {}
                 placeholder="Comment"
                 className="flex-1 text-sm px-3 py-2 rounded-xl border border-gray-200 outline-none focus:border-indigo-400 placeholder-gray-400 transition-all"
               />
-              <button
+              <button aria-label="Send comment" title="Send comment"
                 onClick={handleSend}
                 className="w-9 h-9 bg-indigo-600 hover:bg-indigo-700 rounded-xl flex items-center justify-center text-white transition-colors flex-shrink-0"
               >

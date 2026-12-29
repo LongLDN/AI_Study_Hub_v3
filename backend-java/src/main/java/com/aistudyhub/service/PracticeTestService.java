@@ -9,14 +9,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.aistudyhub.exception.BadRequestException;
 import com.aistudyhub.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.reactive.function.client.WebClient;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -31,29 +27,40 @@ public class PracticeTestService {
     private final NamedParameterJdbcTemplate jdbc;
     private final DocumentService documentService;
     private final PlanQuotaService planQuotaService;
-    private final WebClient pythonAiWebClient;
+    private final AiGateway aiGateway;
     private final SystemConfigService systemConfigService;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public long count(Integer userId) {
+        return jdbc.queryForObject("""
+            SELECT COUNT(*)
+            FROM AI_QUESTION aq
+            JOIN DOCUMENT d ON d.document_id = aq.document_id
+            JOIN SUBJECT sub ON sub.subject_id = d.subject_id
+            WHERE d.user_id = :userId
+            """, Map.of("userId", userId), Long.class);
+    }
 
     public List<Map<String, Object>> list(Integer userId) {
         return jdbc.queryForList("""
             SELECT aq.question_id AS id, aq.title, aq.description,
-                   aq.total_question AS questions, aq.time_limit AS timeLimit,
-                   CONVERT(NVARCHAR(19), aq.created_at, 120) AS createdAt,
-                   d.document_id AS documentId, d.title AS sourceTitle, d.document_name AS sourceName,
+                   aq.total_question AS questions, aq.time_limit AS \"timeLimit\",
+                   to_char(aq.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\",
+                   d.document_id AS \"documentId\", d.title AS \"sourceTitle\", d.document_name AS \"sourceName\",
+                   NULLIF(TRIM(sub.subject_code), '') AS "subjectCode",
                    sub.subject_name AS course,
-                   latest.attempt_id AS attemptId,
+                   latest.attempt_id AS \"attemptId\",
                    latest.score AS score,
                    CASE WHEN latest.status = 'Completed' THEN 'Completed' ELSE 'Ready' END AS status
-            FROM dbo.AI_QUESTION aq
-            JOIN dbo.DOCUMENT d ON d.document_id = aq.document_id
-            JOIN dbo.SUBJECT sub ON sub.subject_id = d.subject_id
-            OUTER APPLY (
-                SELECT TOP 1 ta.attempt_id, ta.score, ta.status
-                FROM dbo.TEST_ATTEMPT ta
+            FROM AI_QUESTION aq
+            JOIN DOCUMENT d ON d.document_id = aq.document_id
+            JOIN SUBJECT sub ON sub.subject_id = d.subject_id
+            LEFT JOIN LATERAL (
+                SELECT ta.attempt_id, ta.score, ta.status
+                FROM TEST_ATTEMPT ta
                 WHERE ta.question_id = aq.question_id AND ta.user_id = :userId
-                ORDER BY ta.attempt_id DESC
-            ) latest
+                ORDER BY ta.attempt_id DESC LIMIT 1
+            ) latest ON TRUE
             WHERE d.user_id = :userId
             ORDER BY aq.question_id DESC
             """, Map.of("userId", userId)).stream().map(this::testShape).toList();
@@ -76,33 +83,33 @@ public class PracticeTestService {
         Map<String, Object> parameter = Map.of("testId", testId);
 
         jdbc.update("""
-            DELETE FROM dbo.USER_ANSWER
+            DELETE FROM USER_ANSWER
             WHERE attempt_id IN (
-                SELECT attempt_id FROM dbo.TEST_ATTEMPT WHERE question_id = :testId
+                SELECT attempt_id FROM TEST_ATTEMPT WHERE question_id = :testId
             )
             """, parameter);
         jdbc.update("""
-            DELETE FROM dbo.TEST_RESULT
+            DELETE FROM TEST_RESULT
             WHERE attempt_id IN (
-                SELECT attempt_id FROM dbo.TEST_ATTEMPT WHERE question_id = :testId
+                SELECT attempt_id FROM TEST_ATTEMPT WHERE question_id = :testId
             )
             """, parameter);
         jdbc.update("""
-            DELETE FROM dbo.TEST_ATTEMPT
+            DELETE FROM TEST_ATTEMPT
             WHERE question_id = :testId
             """, parameter);
         jdbc.update("""
-            DELETE FROM dbo.ANSWER_OPTION
+            DELETE FROM ANSWER_OPTION
             WHERE question_id IN (
-                SELECT quiz_id FROM dbo.QUIZ_TEST WHERE question_id = :testId
+                SELECT quiz_id FROM QUIZ_TEST WHERE question_id = :testId
             )
             """, parameter);
         jdbc.update("""
-            DELETE FROM dbo.QUIZ_TEST
+            DELETE FROM QUIZ_TEST
             WHERE question_id = :testId
             """, parameter);
         jdbc.update("""
-            DELETE FROM dbo.AI_QUESTION
+            DELETE FROM AI_QUESTION
             WHERE question_id = :testId
             """, parameter);
     }
@@ -114,24 +121,24 @@ public class PracticeTestService {
     public Map<String, Object> getResult(Integer attemptId) {
         // Normalized note.
         List<Map<String, Object>> attemptRows = jdbc.queryForList("""
-            SELECT ta.attempt_id AS attemptId,
-                   ta.question_id AS testId,
+            SELECT ta.attempt_id AS \"attemptId\",
+                   ta.question_id AS \"testId\",
                    ta.score AS score,
-                   CONVERT(NVARCHAR(19), ta.start_time, 120) AS startTime,
-                   CONVERT(NVARCHAR(19), ta.end_time, 120) AS endTime,
-                   DATEDIFF(second, ta.start_time, ta.end_time) AS timeSpentSeconds,
+                   to_char(ta.start_time, 'YYYY-MM-DD HH24:MI:SS') AS \"startTime\",
+                   to_char(ta.end_time, 'YYYY-MM-DD HH24:MI:SS') AS \"endTime\",
+                   CAST(EXTRACT(EPOCH FROM ta.end_time - ta.start_time) AS integer) AS \"timeSpentSeconds\",
                    tr.total_question AS total,
                    tr.correct_answer AS correct,
                    tr.grade AS grade,
                    aq.title AS title,
-                   d.title AS sourceTitle,
-                   d.document_name AS sourceName,
+                   d.title AS \"sourceTitle\",
+                   d.document_name AS \"sourceName\",
                    sub.subject_name AS course
-            FROM dbo.TEST_ATTEMPT ta
-            JOIN dbo.TEST_RESULT tr ON tr.attempt_id = ta.attempt_id
-            JOIN dbo.AI_QUESTION aq ON aq.question_id = ta.question_id
-            JOIN dbo.DOCUMENT d ON d.document_id = aq.document_id
-            JOIN dbo.SUBJECT sub ON sub.subject_id = d.subject_id
+            FROM TEST_ATTEMPT ta
+            JOIN TEST_RESULT tr ON tr.attempt_id = ta.attempt_id
+            JOIN AI_QUESTION aq ON aq.question_id = ta.question_id
+            JOIN DOCUMENT d ON d.document_id = aq.document_id
+            JOIN SUBJECT sub ON sub.subject_id = d.subject_id
             WHERE ta.attempt_id = :attemptId
             """, Map.of("attemptId", attemptId));
 
@@ -150,19 +157,19 @@ public class PracticeTestService {
                    qt.question_content AS question,
                    qt.question_type AS type,
                    qt.difficulty_level AS difficulty,
-                   qt.correct_answer AS correctAnswer
-            FROM dbo.QUIZ_TEST qt
+                   qt.correct_answer AS \"correctAnswer\"
+            FROM QUIZ_TEST qt
             WHERE qt.question_id = :testId
             ORDER BY qt.quiz_id
             """, Map.of("testId", testId));
 
         // Normalized note.
         List<Map<String, Object>> userAnswerRows = jdbc.queryForList("""
-            SELECT ua.question_id AS quizId,
-                   ua.selected_answer AS selectedAnswer,
-                   ua.is_correct AS isCorrect,
-                   ua.option_id AS selectedOptionId
-            FROM dbo.USER_ANSWER ua
+            SELECT ua.question_id AS \"quizId\",
+                   ua.selected_answer AS \"selectedAnswer\",
+                   ua.is_correct AS \"isCorrect\",
+                   ua.option_id AS \"selectedOptionId\"
+            FROM USER_ANSWER ua
             WHERE ua.attempt_id = :attemptId
             """, Map.of("attemptId", attemptId));
 
@@ -179,8 +186,8 @@ public class PracticeTestService {
 
             // Normalized note.
             List<Map<String, Object>> options = jdbc.queryForList("""
-                SELECT option_id AS id, option_content AS content, is_correct AS isCorrect
-                FROM dbo.ANSWER_OPTION
+                SELECT option_id AS id, option_content AS content, is_correct AS \"isCorrect\"
+                FROM ANSWER_OPTION
                 WHERE question_id = :quizId
                 ORDER BY option_id
                 """, Map.of("quizId", quizId)).stream().map(opt -> {
@@ -223,18 +230,17 @@ public class PracticeTestService {
 
         // Normalized note.
         List<Map<String, Object>> existing = jdbc.queryForList("""
-            SELECT TOP 1 attempt_id FROM dbo.TEST_ATTEMPT
+            SELECT attempt_id FROM TEST_ATTEMPT
             WHERE question_id = :testId AND user_id = :userId AND status = 'In Progress'
-            ORDER BY attempt_id DESC
+            ORDER BY attempt_id DESC LIMIT 1
             """, params("testId", testId).addValue("userId", request.getUserId()));
 
         if (existing.isEmpty()) {
             // Normalized note.
             Integer attemptId = jdbc.queryForObject("""
-                INSERT INTO dbo.TEST_ATTEMPT
+                INSERT INTO TEST_ATTEMPT
                     (user_id, test_id, question_id, start_time, end_time, score, status, last_question_index, answers_snapshot)
-                OUTPUT INSERTED.attempt_id
-                VALUES (:userId, :testId, :testId, DATEADD(second, -:seconds, GETDATE()), NULL, NULL, 'In Progress', :lastIndex, :snapshot)
+                VALUES (:userId, :testId, :testId, LOCALTIMESTAMP - :seconds * interval '1 second', NULL, NULL, 'In Progress', :lastIndex, :snapshot) RETURNING attempt_id
                 """, params("userId", request.getUserId())
                     .addValue("testId", testId)
                     .addValue("seconds", request.getTimeSpentSeconds() == null ? 0 : request.getTimeSpentSeconds())
@@ -247,10 +253,10 @@ public class PracticeTestService {
         } else {
             Integer attemptId = number(existing.get(0).get("attempt_id")).intValue();
             jdbc.update("""
-                UPDATE dbo.TEST_ATTEMPT
+                UPDATE TEST_ATTEMPT
                 SET last_question_index = :lastIndex,
                     answers_snapshot = :snapshot,
-                    start_time = DATEADD(second, -:seconds, GETDATE())
+                    start_time = LOCALTIMESTAMP - :seconds * interval '1 second'
                 WHERE attempt_id = :attemptId
                 """, params("lastIndex", request.getLastQuestionIndex())
                     .addValue("snapshot", answersJson)
@@ -268,19 +274,20 @@ public class PracticeTestService {
      */
     public List<Map<String, Object>> getInProgress(Integer userId) {
         return jdbc.queryForList("""
-            SELECT ta.attempt_id AS attemptId,
-                   ta.question_id AS testId,
-                   ta.last_question_index AS lastQuestionIndex,
-                   ta.answers_snapshot AS answersSnapshot,
-                   DATEDIFF(second, ta.start_time, GETDATE()) AS timeSpentSeconds,
+            SELECT ta.attempt_id AS \"attemptId\",
+                   ta.question_id AS \"testId\",
+                   ta.last_question_index AS \"lastQuestionIndex\",
+                   ta.answers_snapshot AS \"answersSnapshot\",
+                   CAST(EXTRACT(EPOCH FROM LOCALTIMESTAMP - ta.start_time) AS integer) AS \"timeSpentSeconds\",
                    aq.title AS title,
-                   aq.time_limit AS timeLimit,
-                   aq.total_question AS totalQuestions,
+                   aq.time_limit AS \"timeLimit\",
+                   aq.total_question AS \"totalQuestions\",
+                   NULLIF(TRIM(sub.subject_code), '') AS "subjectCode",
                    sub.subject_name AS course
-            FROM dbo.TEST_ATTEMPT ta
-            JOIN dbo.AI_QUESTION aq ON aq.question_id = ta.question_id
-            JOIN dbo.DOCUMENT d ON d.document_id = aq.document_id
-            JOIN dbo.SUBJECT sub ON sub.subject_id = d.subject_id
+            FROM TEST_ATTEMPT ta
+            JOIN AI_QUESTION aq ON aq.question_id = ta.question_id
+            JOIN DOCUMENT d ON d.document_id = aq.document_id
+            JOIN SUBJECT sub ON sub.subject_id = d.subject_id
             WHERE ta.user_id = :userId AND ta.status = 'In Progress'
             ORDER BY ta.attempt_id DESC
             """, Map.of("userId", userId));
@@ -306,11 +313,8 @@ public class PracticeTestService {
 
         Map<String, Object> aiResult;
         try {
-            String customPrompt = systemConfigService != null ? systemConfigService.getValue("prompt.quiz_generation") : null;
-            aiResult = pythonAiWebClient.post()
-                    .uri("/api/quiz/generate")
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .bodyValue(new PythonQuizGenerateRequest(
+            String customPrompt = systemConfigService.prompt("prompt.quiz_generation");
+            aiResult = aiGateway.invoke("quiz", new PythonQuizGenerateRequest(
                             request.getDocumentId(),
                             String.valueOf(doc.get("documentName")),
                             title,
@@ -318,12 +322,11 @@ public class PracticeTestService {
                             request.getTotalQuestions(),
                             request.getQuestionType(),
                             request.getDifficulty(),
-                            customPrompt))
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                    .block();
+                            customPrompt));
+        } catch (BadRequestException e) {
+            throw e;
         } catch (Exception e) {
-            throw new BadRequestException("AI quiz generation service unavailable: " + e.getMessage());
+            throw new BadRequestException("Quiz generation is temporarily unavailable. Please try again later.");
         }
 
         List<Map<String, Object>> generatedQuestions = extractQuestions(aiResult);
@@ -332,9 +335,8 @@ public class PracticeTestService {
         }
 
         Integer testId = jdbc.queryForObject("""
-            INSERT INTO dbo.AI_QUESTION (document_id, title, description, total_question, time_limit, created_at)
-            OUTPUT INSERTED.question_id
-            VALUES (:documentId, :title, :description, :totalQuestion, :timeLimit, GETDATE())
+            INSERT INTO AI_QUESTION (document_id, title, description, total_question, time_limit, created_at)
+            VALUES (:documentId, :title, :description, :totalQuestion, :timeLimit, LOCALTIMESTAMP) RETURNING question_id
             """, params("documentId", request.getDocumentId())
                 .addValue("title", title)
                 .addValue("description", "Generated from " + doc.get("documentName"))
@@ -368,17 +370,17 @@ public class PracticeTestService {
 
         // Normalized note.
         List<Map<String, Object>> existing = jdbc.queryForList("""
-            SELECT TOP 1 attempt_id FROM dbo.TEST_ATTEMPT
+            SELECT attempt_id FROM TEST_ATTEMPT
             WHERE question_id = :testId AND user_id = :userId AND status = 'In Progress'
-            ORDER BY attempt_id DESC
+            ORDER BY attempt_id DESC LIMIT 1
             """, params("testId", testId).addValue("userId", request.getUserId()));
 
         Integer attemptId;
         if (!existing.isEmpty()) {
             attemptId = number(existing.get(0).get("attempt_id")).intValue();
             jdbc.update("""
-                UPDATE dbo.TEST_ATTEMPT
-                SET end_time = GETDATE(),
+                UPDATE TEST_ATTEMPT
+                SET end_time = LOCALTIMESTAMP,
                     score = :score,
                     status = 'Completed',
                     answers_snapshot = NULL,
@@ -387,10 +389,9 @@ public class PracticeTestService {
                 """, params("score", score).addValue("attemptId", attemptId));
         } else {
             attemptId = jdbc.queryForObject("""
-                INSERT INTO dbo.TEST_ATTEMPT
+                INSERT INTO TEST_ATTEMPT
                     (user_id, test_id, question_id, start_time, end_time, score, status, last_question_index, answers_snapshot)
-                OUTPUT INSERTED.attempt_id
-                VALUES (:userId, :firstQuizId, :testId, DATEADD(second, -:seconds, GETDATE()), GETDATE(), :score, 'Completed', 0, NULL)
+                VALUES (:userId, :firstQuizId, :testId, LOCALTIMESTAMP - :seconds * interval '1 second', LOCALTIMESTAMP, :score, 'Completed', 0, NULL) RETURNING attempt_id
                 """, params("userId", request.getUserId())
                     .addValue("firstQuizId", questions.get(0).get("id"))
                     .addValue("testId", testId)
@@ -404,8 +405,8 @@ public class PracticeTestService {
             if (selected == null) continue;
             Map<String, Object> option = optionById(question, selected);
             jdbc.update("""
-                INSERT INTO dbo.USER_ANSWER (attempt_id, question_id, option_id, selected_answer, is_correct, answered_at)
-                VALUES (:attemptId, :quizId, :optionId, :selectedAnswer, :isCorrect, GETDATE())
+                INSERT INTO USER_ANSWER (attempt_id, question_id, option_id, selected_answer, is_correct, answered_at)
+                VALUES (:attemptId, :quizId, :optionId, :selectedAnswer, :isCorrect, LOCALTIMESTAMP)
                 """, params("attemptId", attemptId)
                     .addValue("quizId", quizId)
                     .addValue("optionId", selected)
@@ -414,8 +415,8 @@ public class PracticeTestService {
         }
 
         jdbc.update("""
-            INSERT INTO dbo.TEST_RESULT (attempt_id, total_question, correct_answer, score, grade, generated_at)
-            VALUES (:attemptId, :totalQuestion, :correctAnswer, :score, :grade, GETDATE())
+            INSERT INTO TEST_RESULT (attempt_id, total_question, correct_answer, score, grade, generated_at)
+            VALUES (:attemptId, :totalQuestion, :correctAnswer, :score, :grade, LOCALTIMESTAMP)
             """, params("attemptId", attemptId)
                 .addValue("totalQuestion", questions.size())
                 .addValue("correctAnswer", correct)
@@ -441,9 +442,8 @@ public class PracticeTestService {
         String correctAnswer = str(question.get("correctAnswer"), str(question.get("correct_answer"), ""));
 
         Integer quizId = jdbc.queryForObject("""
-            INSERT INTO dbo.QUIZ_TEST (question_id, question_content, question_type, correct_answer, difficulty_level)
-            OUTPUT INSERTED.quiz_id
-            VALUES (:testId, :content, :type, :correctAnswer, :difficulty)
+            INSERT INTO QUIZ_TEST (question_id, question_content, question_type, correct_answer, difficulty_level)
+            VALUES (:testId, :content, :type, :correctAnswer, :difficulty) RETURNING quiz_id
             """, params("testId", testId)
                 .addValue("content", content)
                 .addValue("type", type)
@@ -470,7 +470,7 @@ public class PracticeTestService {
                 isCorrect = true;
             }
             jdbc.update("""
-                INSERT INTO dbo.ANSWER_OPTION (question_id, option_content, is_correct)
+                INSERT INTO ANSWER_OPTION (question_id, option_content, is_correct)
                 VALUES (:quizId, :content, :isCorrect)
                 """, params("quizId", quizId).addValue("content", optionContent).addValue("isCorrect", isCorrect));
         }
@@ -479,13 +479,13 @@ public class PracticeTestService {
     private Map<String, Object> testHeader(Integer id) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
             SELECT aq.question_id AS id, aq.title, aq.description,
-                   aq.total_question AS totalQuestions, aq.time_limit AS timeLimit,
-                   CONVERT(NVARCHAR(19), aq.created_at, 120) AS createdAt,
-                   d.document_id AS documentId, d.title AS sourceTitle, d.document_name AS sourceName,
+                   aq.total_question AS \"totalQuestions\", aq.time_limit AS \"timeLimit\",
+                   to_char(aq.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\",
+                   d.document_id AS \"documentId\", d.title AS \"sourceTitle\", d.document_name AS \"sourceName\",
                    sub.subject_name AS course
-            FROM dbo.AI_QUESTION aq
-            JOIN dbo.DOCUMENT d ON d.document_id = aq.document_id
-            JOIN dbo.SUBJECT sub ON sub.subject_id = d.subject_id
+            FROM AI_QUESTION aq
+            JOIN DOCUMENT d ON d.document_id = aq.document_id
+            JOIN SUBJECT sub ON sub.subject_id = d.subject_id
             WHERE aq.question_id = :id
             """, Map.of("id", id));
         if (rows.isEmpty()) throw new ResourceNotFoundException("Practice test not found: " + id);
@@ -495,8 +495,8 @@ public class PracticeTestService {
     private List<Map<String, Object>> questions(Integer testId, boolean includeCorrect) {
         List<Map<String, Object>> questionRows = jdbc.queryForList("""
             SELECT quiz_id AS id, question_content AS question, question_type AS type,
-                   difficulty_level AS difficulty, correct_answer AS correctAnswer
-            FROM dbo.QUIZ_TEST
+                   difficulty_level AS difficulty, correct_answer AS \"correctAnswer\"
+            FROM QUIZ_TEST
             WHERE question_id = :testId
             ORDER BY quiz_id
             """, Map.of("testId", testId));
@@ -505,8 +505,8 @@ public class PracticeTestService {
         for (Map<String, Object> row : questionRows) {
             Map<String, Object> question = new LinkedHashMap<>(row);
             List<Map<String, Object>> options = jdbc.queryForList("""
-                SELECT option_id AS id, option_content AS content, is_correct AS isCorrect
-                FROM dbo.ANSWER_OPTION
+                SELECT option_id AS id, option_content AS content, is_correct AS \"isCorrect\"
+                FROM ANSWER_OPTION
                 WHERE question_id = :quizId
                 ORDER BY option_id
                 """, Map.of("quizId", row.get("id"))).stream().map(option -> {
@@ -534,8 +534,8 @@ public class PracticeTestService {
 
     private Map<String, Object> documentRow(Integer documentId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
-            SELECT document_id AS documentId, user_id AS userId, title, document_name AS documentName
-            FROM dbo.DOCUMENT
+            SELECT document_id AS \"documentId\", user_id AS \"userId\", title, document_name AS \"documentName\"
+            FROM DOCUMENT
             WHERE document_id = :documentId
             """, Map.of("documentId", documentId));
         if (rows.isEmpty()) throw new ResourceNotFoundException("Document not found: " + documentId);
@@ -544,8 +544,8 @@ public class PracticeTestService {
 
     private String resolveQuizSourceText(Integer documentId, Integer ownerId) {
         List<String> summaries = jdbc.queryForList("""
-            SELECT TOP 1 summary_content
-            FROM dbo.AI_SUMMARY
+            SELECT summary_content
+            FROM AI_SUMMARY
             WHERE document_id = :documentId
               AND model_name = 'python-ai-service-full'
               AND summary_content NOT LIKE 'AI quota/rate limit has been reached.%'
@@ -554,7 +554,7 @@ public class PracticeTestService {
             ORDER BY
               CASE WHEN user_id = :ownerId THEN 0 ELSE 1 END,
               created_at DESC,
-              summary_id DESC
+              summary_id DESC LIMIT 1
             """, params("documentId", documentId).addValue("ownerId", ownerId), String.class);
         if (!summaries.isEmpty() && !blank(summaries.get(0))) {
             return summaries.get(0);
@@ -617,11 +617,11 @@ public class PracticeTestService {
 
         List<Map<String, Object>> countRows = jdbc.queryForList("""
                 SELECT COUNT(*) AS cnt
-                FROM dbo.AI_QUESTION aq
-                JOIN dbo.DOCUMENT d ON d.document_id = aq.document_id
+                FROM AI_QUESTION aq
+                JOIN DOCUMENT d ON d.document_id = aq.document_id
                 WHERE d.user_id = :userId
-                  AND YEAR(aq.created_at)  = YEAR(GETDATE())
-                  AND MONTH(aq.created_at) = MONTH(GETDATE())
+                  AND EXTRACT(YEAR FROM aq.created_at)  = EXTRACT(YEAR FROM LOCALTIMESTAMP)
+                  AND EXTRACT(MONTH FROM aq.created_at) = EXTRACT(MONTH FROM LOCALTIMESTAMP)
                 """, Map.of("userId", userId));
 
         int used = countRows.isEmpty()

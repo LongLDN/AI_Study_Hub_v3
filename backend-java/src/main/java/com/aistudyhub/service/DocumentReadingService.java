@@ -36,20 +36,17 @@ public class DocumentReadingService {
         int capped = Math.min(seconds, MAX_SECONDS_PER_REPORT);
 
         try {
-            // MERGE để lần đọc đầu tiên và các lần sau dùng chung một lệnh, tránh race giữa hai tab.
+
             jdbcTemplate.update("""
-                    MERGE dbo.DOCUMENT_READING AS target
-                    USING (SELECT ? AS user_id, ? AS document_id) AS source
-                        ON target.user_id = source.user_id AND target.document_id = source.document_id
-                    WHEN MATCHED THEN
-                        UPDATE SET read_seconds = target.read_seconds + ?, last_read_at = SYSDATETIME()
-                    WHEN NOT MATCHED THEN
-                        INSERT (user_id, document_id, read_seconds, last_read_at)
-                        VALUES (source.user_id, source.document_id, ?, SYSDATETIME());
-                    """, userId, documentId, capped, capped);
+                    INSERT INTO document_reading(user_id,document_id,read_seconds,last_read_at)
+                    VALUES (?, ?, ?, LOCALTIMESTAMP)
+                    ON CONFLICT (user_id,document_id) DO UPDATE SET
+                        read_seconds=document_reading.read_seconds+excluded.read_seconds,
+                        last_read_at=excluded.last_read_at
+                    """, userId, documentId, capped);
 
             Integer total = jdbcTemplate.queryForObject("""
-                    SELECT read_seconds FROM dbo.DOCUMENT_READING
+                    SELECT read_seconds FROM DOCUMENT_READING
                     WHERE user_id = ? AND document_id = ?
                     """, Integer.class, userId, documentId);
             return total == null ? -1 : total;

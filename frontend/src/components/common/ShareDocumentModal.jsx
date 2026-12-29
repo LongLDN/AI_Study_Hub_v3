@@ -194,7 +194,7 @@ export default function ShareDocumentModal({ doc, onClose }) {
           <h2 className="text-base font-semibold text-gray-900 truncate pr-4">
             Share "{doc.title}"
           </h2>
-          <button
+          <button aria-label="Close" title="Close"
             onClick={onClose}
             className="text-gray-400 hover:text-gray-700 transition-colors flex-shrink-0"
           >
@@ -231,7 +231,7 @@ export default function ShareDocumentModal({ doc, onClose }) {
                   <span className="text-xs text-blue-800 font-medium max-w-[160px] truncate">
                     {email}
                   </span>
-                  <button
+                  <button aria-label="Remove recipient" title="Remove recipient"
                     onClick={() => removePending(email)}
                     className="text-blue-400 hover:text-blue-700 ml-0.5"
                   >
@@ -277,7 +277,7 @@ export default function ShareDocumentModal({ doc, onClose }) {
           </div>
 
           {shareError && (
-            <p className="text-xs text-red-500 mt-1.5">{shareError}</p>
+            <p className="error-message mt-1.5">{shareError}</p>
           )}
         </div>
 

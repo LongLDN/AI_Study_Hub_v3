@@ -18,7 +18,7 @@ export default function SharedDocumentActionMenu({ onOpen, onRemove }) {
 
   return (
     <div ref={ref} className="relative">
-      <button
+      <button aria-label="Shared document actions" title="Shared document actions" aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 transition-all"
       >

@@ -57,7 +57,7 @@ const FileIcon = ({ active }) => (
     height="14"
     viewBox="0 0 24 24"
     fill="none"
-    stroke={active ? "#6366f1" : "#9ca3af"}
+    stroke={active ? "currentColor" : "var(--dark-muted, #9ca3af)"}
     strokeWidth="1.8"
     className="flex-shrink-0"
   >
@@ -70,31 +70,6 @@ const BoltIcon = () => (
     <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
   </svg>
 );
-
-// ── Checkbox ──────────────────────────────────────────────────────────────────
-function Checkbox({ checked, onChange, disabled }) {
-  return (
-    <button
-      type="button"
-      onClick={!disabled ? onChange : undefined}
-      className={`w-4 h-4 rounded flex-shrink-0 border flex items-center justify-center transition-colors
-        ${disabled ? "opacity-30 cursor-not-allowed" : "cursor-pointer"}
-        ${checked ? "bg-indigo-600 border-indigo-600" : "bg-white border-gray-300 hover:border-indigo-400"}`}
-    >
-      {checked && (
-        <svg width="9" height="7" viewBox="0 0 9 7" fill="none">
-          <polyline
-            points="1 3.5 3.5 6 8 1"
-            stroke="white"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      )}
-    </button>
-  );
-}
 
 // ── Toggle ────────────────────────────────────────────────────────────────────
 function Toggle({ checked, onChange }) {
@@ -137,43 +112,36 @@ function PillSelector({ options, value, onChange }) {
 // ── SubjectGroup ──────────────────────────────────────────────────────────────
 function SubjectGroup({ subjectName, docs, selectedId, onSelect }) {
   const [open, setOpen] = useState(true);
-  const isChecked = docs.some(
-    (d) => String(d.documentId) === String(selectedId),
-  );
+  const selected = docs.some(d => String(d.documentId) === String(selectedId));
   return (
-    <div>
-      <div
-        className="flex items-center gap-2 px-4 py-2.5 hover:bg-gray-50 cursor-pointer select-none"
-        onClick={() => setOpen((v) => !v)}
+    <div className="px-2 mb-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(v => !v)}
+        className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-bold transition-colors
+          ${selected ? "bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-100" : "text-gray-800 hover:bg-gray-50"}`}
       >
-        <span className="text-gray-400">
-          <ChevronIcon open={open} />
-        </span>
-        <Checkbox checked={isChecked} disabled />
+        <ChevronIcon open={open} />
         <FolderIcon />
-        <span className="text-sm font-semibold text-gray-800">
-          {subjectName}
-        </span>
-      </div>
+        {subjectName}
+      </button>
       {open && (
-        <div className="ml-10">
-          {docs.map((doc) => {
-            const sel = String(doc.documentId) === String(selectedId);
+        <div className="ml-5 mt-1 space-y-1 border-l border-gray-200 pl-2">
+          {docs.map(doc => {
+            const active = String(doc.documentId) === String(selectedId);
             return (
-              <div
+              <button
+                type="button"
                 key={doc.documentId}
+                aria-pressed={active}
                 onClick={() => onSelect(doc)}
-                className={`flex items-center gap-2 px-4 py-2 cursor-pointer rounded-r select-none transition-colors
-                  ${sel ? "bg-indigo-50" : "hover:bg-gray-50"}`}
+                className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm transition-colors
+                  ${active ? "bg-indigo-600 text-white font-semibold shadow-sm dark:bg-indigo-600" : "text-gray-700 hover:bg-gray-100"}`}
               >
-                <Checkbox checked={sel} onChange={() => onSelect(doc)} />
-                <FileIcon active={sel} />
-                <span
-                  className={`text-sm truncate ${sel ? "text-indigo-700 font-medium" : "text-gray-700"}`}
-                >
-                  {doc.title || doc.documentName}
-                </span>
-              </div>
+                <FileIcon active={active} />
+                <span className="truncate">{doc.title || doc.documentName}</span>
+              </button>
             );
           })}
         </div>
@@ -182,7 +150,6 @@ function SubjectGroup({ subjectName, docs, selectedId, onSelect }) {
   );
 }
 
-// ── Loading Screen ────────────────────────────────────────────────────────────
 const STEPS = [
   "Reading Learning Materials",
   "Extracting Key Concepts",
@@ -193,107 +160,71 @@ const STEPS = [
 
 function LoadingScreen({
   selectedDoc,
-  subjectName,
   questionCount,
   difficulty,
   questionType,
   timeLimit,
 }) {
-  const [stepIdx, setStepIdx] = useState(0);
+  // The API returns the finished quiz in one response. Keep the last step active until then.
   const [progress, setProgress] = useState(0);
+  const stepIdx = Math.floor(progress * STEPS.length / 100);
   useEffect(() => {
-    const stepTimer = setInterval(
-      () => setStepIdx((i) => Math.min(i + 1, STEPS.length - 1)),
-      1800,
-    );
-    const progTimer = setInterval(
-      () => setProgress((p) => Math.min(p + 1.2, 92)),
-      80,
-    );
-    return () => {
-      clearInterval(stepTimer);
-      clearInterval(progTimer);
-    };
-  }, []);
+    const timer = setInterval(() => {
+      setProgress(previous => {
+        const next = Math.min(previous + 1, 94);
+        if (next === 94) clearInterval(timer);
+        return next;
+      });
+    }, Math.max(150, questionCount * 24));
+    return () => clearInterval(timer);
+  }, [questionCount]);
   const timeLimitLabel = timeLimit === 0 ? "No Limit" : `${timeLimit}m`;
   return (
-    <div
-      className="flex items-center justify-center p-7"
-      style={{ height: "calc(100vh - 64px)", background: "#f5f6fa" }}
-    >
-      <div className="bg-white rounded-2xl border border-gray-200 w-full max-w-3xl p-10">
-        <div className="flex flex-col items-center mb-10">
-          <img
-            src={logoIcon}
-            alt="FSTUDY"
-            className="w-16 h-16 object-contain"
-          />
-          <p className="mt-2 text-xs font-black tracking-[3px] text-indigo-600 uppercase">
-            FSTUDY
-          </p>
-          <p className="mt-5 text-lg font-semibold text-gray-700 text-center leading-snug">
-            AI is analyzing your learning materials and preparing
-            <br />a personalized quiz.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-5 mb-8">
-          <div className="border border-gray-200 rounded-2xl p-6">
-            <p className="text-base font-bold text-gray-900 mb-4">Process</p>
-            <div className="h-px bg-gray-100 mb-5" />
-            <div className="flex flex-col gap-3.5">
-              {STEPS.map((step, i) => {
-                const done = i < stepIdx;
-                const active = i === stepIdx;
-                return (
-                  <div key={step} className="flex items-center gap-3">
-                    {done ? (
-                      <span className="w-5 h-5 rounded-full bg-indigo-600 flex items-center justify-center flex-shrink-0">
-                        <svg
-                          width="10"
-                          height="8"
-                          viewBox="0 0 10 8"
-                          fill="none"
-                        >
-                          <polyline
-                            points="1 4 3.5 6.5 9 1"
-                            stroke="white"
-                            strokeWidth="1.8"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </span>
-                    ) : active ? (
-                      <span className="w-5 h-5 rounded-full border-2 border-indigo-600 flex items-center justify-center flex-shrink-0">
-                        <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />
-                      </span>
-                    ) : (
-                      <span className="w-5 h-5 rounded-full border-2 border-gray-200 flex-shrink-0" />
-                    )}
-                    <span
-                      className={`text-sm ${active ? "text-indigo-600 font-bold" : done ? "text-gray-700 font-medium" : "text-gray-400"}`}
-                    >
-                      {step}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+    <div className="flex flex-1 items-center justify-center p-3 sm:p-5">
+      <section aria-label="Generating quiz" className="w-full max-w-3xl rounded-2xl border border-gray-200 bg-white p-4 sm:p-6">
+        <header className="mb-4 flex flex-col items-center text-center">
+          <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" className="shrink-0">
+            <defs>
+              {/* Make the white canvas transparent while keeping the purple logo. */}
+              <filter id="quiz-logo-alpha" colorInterpolationFilters="sRGB">
+                <feColorMatrix values="1 0 0 0 0
+                                       0 1 0 0 0
+                                       0 0 1 0 0
+                                       0 -2 0 2 0" />
+              </filter>
+            </defs>
+            <image href={logoIcon} width="64" height="64" filter="url(#quiz-logo-alpha)" />
+          </svg>
+          <h2 className="text-lg font-bold text-gray-900">Preparing your personalized quiz</h2>
+        </header>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col rounded-xl border border-gray-200 p-4">
+            <h3 className="mb-2 text-sm font-bold text-gray-900">Process</h3>
+            <ol className="relative grid flex-1 grid-rows-5 pl-4">
+              <li role="presentation" aria-hidden="true" className="absolute inset-y-0 left-0 w-1 overflow-hidden rounded-full bg-gray-100">
+                <div className="w-full rounded-full bg-indigo-600 transition-[height] duration-100 motion-reduce:transition-none"
+                  style={{ height: `${progress}%` }} />
+              </li>
+              {STEPS.map((step, i) => (
+                <li key={step} aria-current={i === stepIdx ? "step" : undefined}
+                  className={`flex items-center py-1.5 text-sm ${i === stepIdx ? "font-bold text-indigo-600" : i < stepIdx ? "font-medium text-gray-700" : "text-gray-400"}`}>
+                  {step}
+                </li>
+              ))}
+            </ol>
           </div>
-          <div className="flex flex-col gap-5">
-            <div className="border border-gray-200 rounded-2xl p-5">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">
-                Sources
-              </p>
-              <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="rounded-xl border border-gray-200 px-4 py-3">
+              <p className="mb-1 text-[11px] font-bold uppercase tracking-widest text-gray-500">Source</p>
+              <div className="flex items-center gap-2 text-indigo-600">
                 <FileIcon active />
-                <span className="text-sm text-gray-700 truncate">
+                <span className="truncate text-sm text-gray-700">
                   {selectedDoc?.documentName || selectedDoc?.title || "—"}
                 </span>
               </div>
             </div>
-            <div className="border border-gray-200 rounded-2xl p-5">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">
+            <div className="border border-gray-200 rounded-xl px-4 py-3">
+              <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-2">
                 Configuration
               </p>
               <div className="flex flex-col gap-2">
@@ -315,16 +246,7 @@ function LoadingScreen({
             </div>
           </div>
         </div>
-        <div
-          className="h-1.5 rounded-full overflow-hidden"
-          style={{ background: "#e5e7eb" }}
-        >
-          <div
-            className="h-1.5 bg-indigo-600 rounded-full transition-all duration-200"
-            style={{ width: `${progress}%` }}
-          />
-        </div>
-      </div>
+      </section>
     </div>
   );
 }
@@ -366,6 +288,7 @@ function ErrorScreen({
   selectedDoc,
   errorMessage,
   onRetry,
+  onChangeMaterials,
   onBack,
   onUpgrade,
 }) {
@@ -374,7 +297,7 @@ function ErrorScreen({
     return (
       <div
         className="flex items-center justify-center p-7"
-        style={{ height: "calc(100vh - 64px)", background: "#f5f6fa" }}
+        style={{ height: "calc(100vh - 64px)", background: "var(--dark-inset, #f5f6fa)" }}
       >
         <div className="bg-white rounded-2xl border border-gray-200 w-full max-w-lg px-10 py-12 text-center">
           <div className="w-20 h-20 rounded-full bg-amber-100 flex items-center justify-center mx-auto mb-6">
@@ -439,8 +362,7 @@ function ErrorScreen({
 
   return (
     <div
-      className="flex items-center justify-center p-7"
-      style={{ height: "calc(100vh - 64px)", background: "#f5f6fa" }}
+      className="flex flex-1 items-center justify-center p-4"
     >
       <div className="bg-white rounded-2xl border border-gray-200 w-full max-w-2xl px-10 py-12">
         <div className="flex justify-center mb-6">
@@ -478,15 +400,18 @@ function ErrorScreen({
         <h2 className="text-2xl font-black text-gray-900 text-center mb-3">
           Unable to Generate Quiz
         </h2>
-        <p className="text-sm text-gray-500 text-center leading-relaxed mb-8 max-w-md mx-auto">
+        <p className="error-message text-center mb-8 max-w-md mx-auto">
           {errorMessage ||
             "The selected learning materials do not contain enough information to create meaningful quiz questions."}
         </p>
-        <div className="flex items-center gap-3 justify-center">
+        <div className="flex flex-wrap items-center gap-3 justify-center">
+          <button type="button" onClick={onRetry} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white hover:bg-indigo-700">
+            Try Again
+          </button>
           <button
             type="button"
-            onClick={onRetry}
-            className="flex items-center gap-2 px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl transition-colors"
+            onClick={onChangeMaterials}
+            className="rounded-xl border border-gray-200 px-4 py-3 text-sm font-bold text-gray-700 hover:bg-gray-50"
           >
             Select Other Materials
           </button>
@@ -495,7 +420,7 @@ function ErrorScreen({
             onClick={onBack}
             className="flex items-center gap-2 px-6 py-3 border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-bold rounded-xl transition-colors"
           >
-            Back to Practice Test
+            Back to Practice Tests
           </button>
         </div>
       </div>
@@ -542,7 +467,7 @@ function StudentGeneratePracticeTestPage() {
         const map = {};
         for (const sem of semesters)
           for (const sub of sem.subjects ?? [])
-            map[sub.subjectId] = sub.subjectName;
+            map[sub.subjectId] = sub.subjectCode?.trim() || `SUB-${sub.subjectId}`;
         setSubjectMap(map);
         const quizDocs = docs
           .filter(
@@ -563,7 +488,7 @@ function StudentGeneratePracticeTestPage() {
       const sid = doc.subjectId ?? "unknown";
       if (!groups[sid])
         groups[sid] = {
-          subjectName: subjectMap[sid] ?? `Subject ${sid}`,
+          subjectName: doc.subjectCode || subjectMap[sid] || `SUB-${sid}`,
           docs: [],
         };
       groups[sid].docs.push(doc);
@@ -577,7 +502,7 @@ function StudentGeneratePracticeTestPage() {
     (d) => String(d.documentId) === String(selectedDocId),
   );
   const selectedSubjectName = selectedDoc
-    ? (subjectMap[selectedDoc.subjectId] ?? "")
+    ? (selectedDoc.subjectCode || subjectMap[selectedDoc.subjectId] || `SUB-${selectedDoc.subjectId}`)
     : "";
   const timeLimitMinutes = timeLimit === 0 ? 120 : timeLimit;
 
@@ -614,7 +539,6 @@ function StudentGeneratePracticeTestPage() {
     return (
       <LoadingScreen
         selectedDoc={selectedDoc}
-        subjectName={selectedSubjectName}
         questionCount={questionCount}
         difficulty={difficulty}
         questionType={questionType}
@@ -629,7 +553,8 @@ function StudentGeneratePracticeTestPage() {
         <ErrorScreen
           selectedDoc={selectedDoc}
           errorMessage={generationError}
-          onRetry={() => setScreen("form")}
+          onRetry={handleGenerate}
+          onChangeMaterials={() => setScreen("form")}
           onBack={() => navigate("/student/practice-tests")}
           onUpgrade={() => {
             setScreen("form");
@@ -649,10 +574,10 @@ function StudentGeneratePracticeTestPage() {
   return (
     <>
       <div
-        className="flex gap-5 p-5"
+        className="flex gap-4 p-4"
         style={{
-          height: "calc(100vh - 64px)",
-          background: "#f5f6fa",
+          height: "calc(100dvh - 80px)",
+          background: "var(--dark-inset, #f5f6fa)",
           boxSizing: "border-box",
         }}
       >
@@ -690,20 +615,8 @@ function StudentGeneratePracticeTestPage() {
           className="flex flex-col bg-white rounded-2xl border border-gray-200 overflow-hidden"
           style={{ flex: "0 0 50%" }}
         >
-          <div className="flex-1 overflow-y-auto px-8 py-6">
-            <div className="flex items-start gap-3 p-4 rounded-2xl border border-gray-200 mb-7">
-              <div className="w-8 h-8 rounded-full border-2 border-indigo-500 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#6366f1"
-                  strokeWidth="2.5"
-                >
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              </div>
+          <div className="flex-1 overflow-y-auto px-5 py-4">
+            <div className="flex items-start gap-3 p-2 rounded-xl border border-gray-200 mb-3">
               <div>
                 <p className="text-sm font-bold text-indigo-600">
                   {selectedDoc ? "1 File Selected" : "No file selected"}
@@ -726,13 +639,13 @@ function StudentGeneratePracticeTestPage() {
             )}
 
             {formError && (
-              <div className="mb-5 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
+              <div className="error-message mb-5 px-4 py-3 bg-red-50 border border-red-200 rounded-xl">
                 {formError}
               </div>
             )}
 
-            <div className="mb-6">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">
+            <div className="mb-3">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
                 Question Count
               </p>
               <PillSelector
@@ -745,8 +658,8 @@ function StudentGeneratePracticeTestPage() {
                 onChange={setQuestionCount}
               />
             </div>
-            <div className="mb-6">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">
+            <div className="mb-3">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
                 Difficulty
               </p>
               <PillSelector
@@ -755,8 +668,8 @@ function StudentGeneratePracticeTestPage() {
                 onChange={setDifficulty}
               />
             </div>
-            <div className="mb-6">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">
+            <div className="mb-3">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
                 Question Type
               </p>
               <PillSelector
@@ -765,8 +678,8 @@ function StudentGeneratePracticeTestPage() {
                 onChange={setQuestionType}
               />
             </div>
-            <div className="mb-7">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-3">
+            <div className="mb-3">
+              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
                 Time Limit
               </p>
               <PillSelector
@@ -780,7 +693,7 @@ function StudentGeneratePracticeTestPage() {
                 onChange={setTimeLimit}
               />
             </div>
-            <div className="border-t border-gray-100 pt-5 flex flex-col gap-4">
+            <div className="border-t border-gray-100 pt-3 flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-700">Shuffle Questions</span>
                 <Toggle
@@ -798,12 +711,12 @@ function StudentGeneratePracticeTestPage() {
             </div>
           </div>
 
-          <div className="px-8 py-5 border-t border-gray-100">
+          <div className="px-5 py-3 border-t border-gray-100">
             <button
               type="button"
               onClick={handleGenerate}
               disabled={!selectedDocId || loading || !!limitInfo}
-              className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-base font-bold rounded-2xl transition-colors flex items-center justify-center gap-2.5"
+              className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-base font-bold rounded-2xl transition-colors flex items-center justify-center gap-2.5"
             >
               <BoltIcon />
               Generate Practice Quiz

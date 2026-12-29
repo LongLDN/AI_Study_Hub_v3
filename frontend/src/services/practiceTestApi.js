@@ -28,6 +28,7 @@ async function request(path, options = {}) {
 
 export const practiceTestApi = {
   // userId lấy từ JWT ở BE, không truyền từ client.
+  count: () => request("/practice-tests/count"),
   list: () => request("/practice-tests"),
   get: (testId) => request(`/practice-tests/${testId}`),
   getInProgress: () => request("/practice-tests/in-progress"),

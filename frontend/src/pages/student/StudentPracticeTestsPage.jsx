@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { practiceTestApi } from "../../services/practiceTestApi";
-import ConfirmDialog from "../../components/common/ConfirmDialog";
+import ConfirmModal from "../../components/common/ConfirmModal";
 
 const BADGE_COLORS = [
   "bg-blue-100 text-blue-700",
@@ -191,14 +191,14 @@ function StudentPracticeTestsPage() {
   };
 
   return (
-    <div className="bg-gray-50 p-7">
-      <div className="w-full">
-        <header className="mb-6 flex min-h-[64px] flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div className="student-stack bg-gray-50 p-7">
+      <div className="student-stack w-full">
+        <header className="mb-6 flex [container-type:inline-size] flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 className="m-0 text-[30px] leading-9 font-black tracking-tight text-gray-900">
+            <h1 className="m-0 text-[clamp(22px,2.4cqi,27px)] leading-[1.25] font-extrabold tracking-tight text-gray-900">
               Practice Tests
             </h1>
-            <p className="mt-1 mb-0 text-sm leading-5 text-gray-500">
+            <p className="mt-1.5 mb-0 text-[13px] leading-[1.55] text-gray-500">
               Create AI-generated quizzes from your learning materials.
             </p>
           </div>
@@ -206,7 +206,7 @@ function StudentPracticeTestsPage() {
           <button
             type="button"
             onClick={() => navigate("/student/practice-tests/generate")}
-            className="inline-flex h-13 items-center justify-center gap-2 rounded-lg bg-violet-600 px-7 text-sm font-bold text-white shadow-[0_18px_45px_rgba(109,40,217,0.25)] transition-colors hover:bg-violet-700"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-violet-600 px-4 text-sm font-bold text-white shadow-[0_18px_45px_rgba(109,40,217,0.25)] transition-colors hover:bg-violet-700"
           >
             <svg
               width="16"
@@ -222,79 +222,81 @@ function StudentPracticeTestsPage() {
           </button>
         </header>
 
-        <section className="mb-10 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+        <section className="mb-5 grid gap-3 grid-cols-2 lg:grid-cols-4">
           {stats.map((item) => (
             <div
               key={item.label}
-              className="rounded-xl border border-slate-200 bg-white px-6 py-7 shadow-sm"
+              className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
             >
               <p className="text-xs font-bold text-slate-500">{item.label}</p>
-              <p className="mt-3 text-2xl font-black text-slate-950">
+              <p className="mt-1 text-lg font-bold text-slate-950">
                 {item.value}
               </p>
             </div>
           ))}
         </section>
 
-        {error && (
-          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-600">
+        {error && tests.length > 0 && (
+          <div className="error-message mb-6 rounded-xl border border-red-200 bg-red-50 px-5 py-4">
             {error}
           </div>
         )}
 
         {inProgress.length > 0 && (
-          <section className="mb-12">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-xl font-black text-slate-950">
+          <section className="mb-6">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-black text-slate-950">
                 Continue Learning
               </h2>
-              <span className="text-sm font-semibold text-slate-400">
+              <span className="text-xs font-semibold text-slate-400">
                 {inProgress.length} active
               </span>
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),360px))]">
               {inProgress.map((item) => {
                 const pct = progressPercent(item);
                 return (
                   <article
                     key={item.attemptId}
-                    className="rounded-xl border border-violet-100 bg-white p-5 shadow-sm"
+                    className="rounded-xl border border-violet-100 bg-white px-4 py-3 shadow-sm"
                   >
-                    <div className="mb-4 flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-[11px] font-black uppercase tracking-widest text-violet-500">
-                          {item.course || "--"}
+                    <div className="mb-2.5 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold tracking-wider text-violet-500">
+                          {item.subjectCode || "--"}
                         </p>
-                        <h3 className="mt-2 text-base font-black text-slate-950">
+                        <h3 className="mt-0.5 truncate text-sm font-bold text-slate-950">
                           {item.title}
                         </h3>
                       </div>
-                      <span className="whitespace-nowrap rounded-full bg-violet-50 px-3 py-1 text-xs font-bold text-violet-600">
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-bold text-violet-600">
                         {timeLeftLabel(item)}
                       </span>
                     </div>
 
-                    <div className="mb-4">
-                      <div className="mb-2 flex justify-between text-xs font-semibold text-slate-500">
-                        <span>Progress</span>
-                        <span>{pct}%</span>
+                    <div className="flex items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-1 flex justify-between text-[11px] font-semibold text-slate-500">
+                          <span>Progress</span>
+                          <span>{pct}%</span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                          <div
+                            className="h-full rounded-full bg-violet-600"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
                       </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-violet-600"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => continueLearning(item)}
-                      className="h-10 rounded-lg border border-violet-200 px-4 text-sm font-bold text-violet-600 transition-colors hover:bg-violet-50"
-                    >
-                      Continue
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => continueLearning(item)}
+                        className="h-8 shrink-0 rounded-lg border border-violet-100 px-3 text-xs font-bold text-violet-600 transition-colors hover:bg-violet-50"
+                      >
+                        Continue
+                      </button>
+                    </div>
                   </article>
                 );
               })}
@@ -302,12 +304,12 @@ function StudentPracticeTestsPage() {
           </section>
         )}
 
-        <section>
-          <h2 className="mb-6 text-xl font-black text-slate-950">
+        <section className="student-stack">
+          <h2 className="mb-3 text-lg font-black text-slate-950">
             Recent Quizzes
           </h2>
 
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="student-stack overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div className="hidden grid-cols-[1.35fr_0.75fr_0.5fr_0.65fr_0.55fr_0.65fr] bg-violet-50/70 px-6 py-5 text-xs font-black uppercase tracking-wider text-slate-900 md:grid">
               <span>Quiz Name</span>
               <span>Subject</span>
@@ -318,11 +320,13 @@ function StudentPracticeTestsPage() {
             </div>
 
             {loading ? (
-              <div className="px-6 py-16 text-center text-sm text-slate-400">
+              <div className="student-state text-sm text-slate-400">
                 Loading practice tests...
               </div>
+            ) : error && !tests.length ? (
+              <div className="student-state error-message" role="alert">{error}</div>
             ) : tests.length === 0 ? (
-              <div className="px-6 py-16 text-center text-sm text-slate-400">
+              <div className="student-state text-sm text-slate-400">
                 No practice tests yet. Generate your first one!
               </div>
             ) : (
@@ -347,11 +351,11 @@ function StudentPracticeTestsPage() {
                       </div>
 
                       <span
-                        className={`w-fit rounded-full px-3 py-1 text-xs font-bold ${getBadgeColor(
-                          test.course,
+                        className={`w-fit whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${getBadgeColor(
+                          test.subjectCode,
                         )}`}
                       >
-                        {test.course || "--"}
+                        {test.subjectCode || "--"}
                       </span>
 
                       <div>
@@ -457,8 +461,8 @@ function StudentPracticeTestsPage() {
       </div>
 
       {testToDelete && (
-        <ConfirmDialog
-          type="delete"
+        <ConfirmModal
+          danger
           title="Delete Practice Test?"
           fileName={testToDelete.title}
           onCancel={() => setTestToDelete(null)}

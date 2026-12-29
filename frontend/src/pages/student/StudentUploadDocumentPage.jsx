@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Card from "../../components/common/Card";
 import Input from "../../components/common/Input";
 import PageHeader from "../../components/common/PageHeader";
 import Button from "../../components/common/Button";
-import { documentApi, semesterApi } from "../../services/libraryApi";
+import { documentApi } from "../../services/libraryApi";
+import useUploadCourse from "../../hooks/useUploadCourse";
+import UploadCoursePicker from "../../components/student/UploadCoursePicker";
 import UpgradePricingModal from "../../components/student/UpgradePricingModal";
 import { formatStorageBytes } from "../../utils/formatStorage";
 
@@ -35,50 +37,18 @@ function parseStorageLimitError(message) {
 function StudentUploadDocumentPage() {
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
-  const [title, setTitle] = useState("");
-  const [subjectId, setSubjectId] = useState("");
+  const userId = getCurrentUserId();
+  const { file, pickFile, title, setTitle, subjectId, picker } = useUploadCourse(userId);
   const [description, setDescription] = useState("");
-  const [file, setFile] = useState(null);
-  const [semesters, setSemesters] = useState([]);
-  const [loadingSubjects, setLoadingSubjects] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [storageLimit, setStorageLimit] = useState(null);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    semesterApi
-      .getAll()
-      .then((data) => {
-        if (!cancelled) setSemesters(Array.isArray(data) ? data : []);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Cannot load courses. Please try again.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingSubjects(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const subjects = useMemo(
-    () =>
-      semesters.flatMap((semester) =>
-        (semester.subjects || []).map((subject) => ({
-          ...subject,
-          semesterName: semester.semesterName,
-        })),
-      ),
-    [semesters],
-  );
-
   const handleFileSelect = (selectedFile) => {
-    if (!selectedFile) return;
-    setFile(selectedFile);
-    if (!title.trim()) setTitle(selectedFile.name.replace(/\.[^.]+$/, ""));
+    if (uploading || !selectedFile) return;
+    setError("");
+    pickFile(selectedFile);
   };
 
   const handleUpload = async () => {
@@ -93,7 +63,7 @@ function StudentUploadDocumentPage() {
         file,
         title.trim(),
         Number(subjectId),
-        getCurrentUserId(),
+        userId,
         "PRIVATE",
       );
       navigate("/student/documents/" + newDoc.documentId, {
@@ -132,26 +102,10 @@ function StudentUploadDocumentPage() {
                 label="Title"
                 placeholder="Neural Networks Revision Pack"
                 value={title}
+                disabled={uploading}
                 onChange={(e) => setTitle(e.target.value)}
               />
-              <label className="input-group">
-                <span className="input-label">Course</span>
-                <select
-                  className="input"
-                  value={subjectId}
-                  onChange={(e) => setSubjectId(e.target.value)}
-                  disabled={loadingSubjects}
-                >
-                  <option value="">
-                    {loadingSubjects ? "Loading courses..." : "Select a course"}
-                  </option>
-                  {subjects.map((subject) => (
-                    <option key={subject.subjectId} value={subject.subjectId}>
-                      {subject.subjectName} - {subject.semesterName}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <UploadCoursePicker {...picker} disabled={uploading} />
               <Input
                 label="Description"
                 as="textarea"
@@ -160,9 +114,9 @@ function StudentUploadDocumentPage() {
                 onChange={(e) => setDescription(e.target.value)}
               />
 
-              {error ? <p className="text-sm text-red-500">{error}</p> : null}
+              {error ? <p className="error-message">{error}</p> : null}
 
-              <Button onClick={handleUpload} disabled={uploading}>
+              <Button onClick={handleUpload} disabled={uploading || !file || !title.trim() || !subjectId}>
                 {uploading ? "Uploading..." : "Upload document"}
               </Button>
             </div>
@@ -191,12 +145,14 @@ function StudentUploadDocumentPage() {
               <input
                 ref={fileInputRef}
                 type="file"
+                disabled={uploading}
                 className="hidden"
                 accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.txt"
                 onChange={(e) => handleFileSelect(e.target.files?.[0])}
               />
               <Button
                 variant="secondary"
+                disabled={uploading}
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
               >
@@ -227,7 +183,7 @@ function StudentUploadDocumentPage() {
           <div
             style={{
               width: "min(420px, 100%)",
-              background: "#fff",
+              background: "var(--color-surface)",
               borderRadius: 16,
               padding: 28,
               boxShadow: "0 24px 60px rgba(15,23,42,0.24)",
@@ -241,23 +197,23 @@ function StudentUploadDocumentPage() {
                 height: 56,
                 margin: "0 auto 16px",
                 borderRadius: "50%",
-                background: "#fef3c7",
+                background: "var(--dark-warning-bg, #fef3c7)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: 28,
+                fontSize: 22,
               }}
             >
               ⚠️
             </div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 19, color: "#111827" }}>
+            <h3 style={{ margin: "0 0 8px", fontSize: 16, color: "var(--dark-title, #111827)" }}>
               Đã vượt quá dung lượng
             </h3>
             <p
               style={{
                 margin: "0 0 18px",
-                fontSize: 14,
-                color: "#4b5563",
+                fontSize: 12.5,
+                color: "var(--dark-copy, #4b5563)",
                 lineHeight: 1.5,
               }}
             >
@@ -302,11 +258,11 @@ function StudentUploadDocumentPage() {
                 style={{
                   padding: "10px 18px",
                   borderRadius: 10,
-                  border: "1px solid #d1d5db",
-                  background: "#fff",
-                  color: "#374151",
+                  border: "1px solid var(--dark-control, #d1d5db)",
+                  background: "var(--color-surface)",
+                  color: "var(--dark-copy, #374151)",
                   fontWeight: 600,
-                  fontSize: 14,
+                  fontSize: 12.5,
                   cursor: "pointer",
                 }}
               >
@@ -325,7 +281,7 @@ function StudentUploadDocumentPage() {
                   background: "#5046e5",
                   color: "#fff",
                   fontWeight: 700,
-                  fontSize: 14,
+                  fontSize: 12.5,
                   cursor: "pointer",
                 }}
               >

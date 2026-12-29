@@ -2,9 +2,9 @@ import { useOutletContext, useNavigate } from "react-router-dom";
 import PageHeader from "../../components/common/PageHeader";
 import { useState, useMemo, useEffect } from "react";
 import { semesterApi } from "../../services/libraryApi";
+import IntakeSelect from "../../components/student/IntakeSelect";
 import MajorSelector from "../../components/student/MajorSelector";
 import SemesterSelector, { ALL_SEMESTERS } from "../../components/student/SemesterSelector";
-import { useTheme } from "../../context/ThemeContext";
 
 // ── Badge config per semester ────────────────────────────────
 const SEMESTER_BADGE = {
@@ -38,12 +38,12 @@ const UserIcon = () => (
   </svg>
 );
 
-export default function StudentHomePage() {
+export default function StudentHomePage({ title = "Home" }) {
   const navigate = useNavigate();
   const outletCtx = useOutletContext() || {};
   const selectedMajorId = outletCtx.selectedMajorId;
+  const [intakeId, setIntakeId] = useState(undefined);
   const [selectedSemester, setSelectedSemester] = useState(ALL_SEMESTERS);
-  const { isDark } = useTheme();
 
   const [semesters, setSemesters] = useState([]);
   const [statsMap, setStatsMap] = useState({});
@@ -51,9 +51,13 @@ export default function StudentHomePage() {
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
+    if (selectedMajorId && intakeId === undefined) return;
+    let active = true;
     setLoading(true);
+    setSelectedSemester(ALL_SEMESTERS);
     setLoadError("");
-    semesterApi.getAll(selectedMajorId).then((data) => {
+    semesterApi.getAll(selectedMajorId, intakeId).then((data) => {
+      if (!active) return;
       const sortedSemesters = [...(Array.isArray(data) ? data : [])].sort(
         (a, b) => getSemesterNumber(a) - getSemesterNumber(b),
       );
@@ -109,11 +113,14 @@ export default function StudentHomePage() {
       setStatsMap(nextStatsMap);
       setLoading(false);
     }).catch((err) => {
+      if (!active) return;
       console.error("Failed to load home page data:", err);
       setLoadError("Failed to load semesters data. Please try again.");
       setLoading(false);
     });
-  }, [selectedMajorId]);
+    return () => { active = false; };
+
+  }, [selectedMajorId, intakeId]);
 
   const availableSemesters = useMemo(
     () => semesters.map((s) => s.semesterName),
@@ -126,16 +133,22 @@ export default function StudentHomePage() {
   }, [semesters, selectedSemester]);
 
   return (
-    <div className="p-7 bg-slate-50 dark:bg-slate-950 transition-colors duration-300 min-h-screen">
+    <div className="student-stack p-7 bg-slate-50 dark:bg-slate-950 transition-colors duration-300">
       <PageHeader
-        title="Home"
+        title={title}
         description="Browse all courses organized by semester"
         action={
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
             <MajorSelector
               selectedMajorId={selectedMajorId}
-              onSelectMajor={(majorId) => outletCtx.setSelectedMajorId?.(majorId)}
+              onSelectMajor={(majorId) => {
+                if (majorId === selectedMajorId) return;
+                setLoading(true);
+                setIntakeId(undefined);
+                outletCtx.setSelectedMajorId?.(majorId);
+              }}
             />
+            {selectedMajorId && <IntakeSelect key={selectedMajorId} major={selectedMajorId} onBrowse={setIntakeId} />}
             <SemesterSelector
               selectedSemester={selectedSemester}
               onSelectSemester={setSelectedSemester}
@@ -145,7 +158,8 @@ export default function StudentHomePage() {
         }
       />
 
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden transition-colors">
+
+      <div className="student-stack bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden transition-colors">
         {/* Header row with optimized grid proportions: 1.4fr for courses, 110px for Courses count, 110px for Files count, 300px for Recent File */}
         <div className="grid grid-cols-[1.4fr_110px_110px_300px] px-6 py-3.5 border-b border-indigo-100 dark:border-slate-800 bg-indigo-50/70 dark:bg-slate-900/90 text-slate-500 dark:text-slate-400">
           <span className="text-[11px] font-extrabold tracking-wider uppercase">
@@ -163,21 +177,21 @@ export default function StudentHomePage() {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-20 text-slate-400 text-sm">
+          <div className="student-state text-slate-400 text-sm">
             Loading courses...
           </div>
         ) : loadError ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+          <div className="student-state text-slate-400">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="mb-3 opacity-40">
               <circle cx="12" cy="12" r="9" /><path d="M12 8v5" /><path d="M12 16h.01" />
             </svg>
-            <p className="text-sm font-medium">{loadError}</p>
+            <p className="error-message">{loadError}</p>
             <button onClick={() => window.location.reload()} className="mt-3 text-xs text-indigo-500 dark:text-indigo-400 hover:underline">
               Try again
             </button>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 text-slate-400">
+          <div className="student-state text-slate-400">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="mb-3 opacity-40">
               <circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" />
             </svg>
@@ -213,7 +227,7 @@ export default function StudentHomePage() {
                       {sem.semesterName}
                     </div>
                     {subjects.length === 0 ? (
-                      <span className="text-xs text-slate-400 dark:text-slate-500">No courses yet</span>
+                      <span className="text-xs text-slate-400 dark:text-slate-400">No courses yet</span>
                     ) : (
                       <div className="flex flex-wrap gap-2">
                         {subjects.map((sub) => (
@@ -222,13 +236,16 @@ export default function StudentHomePage() {
                             href="#"
                             onClick={(e) => {
                               e.preventDefault();
-                              navigate(`/student/courses/${sub.subjectName}`);
+                              navigate('/student/courses/' + encodeURIComponent(sub.subjectName), {
+                                state: { subjectId: sub.subjectId, semesterName: sem.semesterName },
+                              });
                             }}
                             title={sub.subjectName}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50/80 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/80 hover:border-indigo-300 dark:hover:border-indigo-600 transition-all"
                           >
                             <span className="text-indigo-500 dark:text-indigo-400"><FolderIcon /></span>
                             {sub.subjectCode || sub.subjectName}
+                            {sub.adjustment && <small>{sub.adjustment}</small>}
                           </a>
                         ))}
                       </div>
@@ -271,14 +288,14 @@ export default function StudentHomePage() {
                       <span className="text-sm font-bold text-indigo-600 dark:text-indigo-300 leading-snug truncate hover:underline">
                         {stats.recentDoc.title || stats.recentDoc.documentName || "Untitled document"}
                       </span>
-                      <span className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
+                      <span className="text-xs text-slate-400 dark:text-slate-400 mt-0.5">
                         {stats.recentDoc.uploadedAt && !isNaN(new Date(stats.recentDoc.uploadedAt).getTime())
                           ? new Date(stats.recentDoc.uploadedAt).toLocaleDateString("vi-VN")
                           : "Recently"}
                       </span>
                     </button>
                   ) : (
-                    <span className="text-sm font-medium text-slate-400 dark:text-slate-500 leading-snug">
+                    <span className="text-sm font-medium text-slate-400 dark:text-slate-400 leading-snug">
                       No files yet
                     </span>
                   )}

@@ -35,16 +35,16 @@ public class StudyTimeService {
             SELECT
                 (
                     SELECT COALESCE(SUM(CAST(dr.read_seconds AS BIGINT)), 0)
-                    FROM dbo.DOCUMENT_READING dr
+                    FROM DOCUMENT_READING dr
                     WHERE dr.user_id = ?
                 ) AS read_seconds,
                 (
                     SELECT COALESCE(SUM(CASE WHEN q.elapsed > q.cap THEN q.cap ELSE q.elapsed END), 0)
                     FROM (
-                        SELECT CAST(DATEDIFF(SECOND, ta.start_time, ta.end_time) AS BIGINT) AS elapsed,
+                        SELECT CAST(EXTRACT(EPOCH FROM ta.end_time - ta.start_time) AS BIGINT) AS elapsed,
                                CAST(aq.time_limit AS BIGINT) * 60                           AS cap
-                        FROM dbo.TEST_ATTEMPT ta
-                        JOIN dbo.AI_QUESTION aq ON aq.question_id = ta.question_id
+                        FROM TEST_ATTEMPT ta
+                        JOIN AI_QUESTION aq ON aq.question_id = ta.question_id
                         WHERE ta.user_id = ?
                           AND ta.end_time IS NOT NULL
                           AND ta.end_time > ta.start_time

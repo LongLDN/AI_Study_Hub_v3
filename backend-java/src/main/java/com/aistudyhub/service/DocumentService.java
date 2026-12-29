@@ -26,13 +26,11 @@ import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import com.aistudyhub.dto.python.PythonDocumentSummarizeRequest;
@@ -86,10 +84,9 @@ public class DocumentService {
     private final UserRepository userRepository;
     private final DocumentShareRepository documentShareRepository;
     private final PublicReviewLogRepository publicReviewLogRepository;
-    private final WebClient supabaseWebClient;
     private final StorageSettingsService storageSettingsService;
     private final CloudflareR2StorageService cloudflareR2StorageService;
-    private final WebClient pythonAiWebClient;
+    private final AiGateway aiGateway;
     private final JdbcTemplate jdbcTemplate;
     private final PlanQuotaService planQuotaService;
     private final DocumentConversionService documentConversionService;
@@ -103,14 +100,6 @@ public class DocumentService {
     @Value("${app.frontend-url:http://localhost:5173}")
     private String frontendUrl;
 
-    @Value("${supabase.key}")
-    private String supabaseKey;
-
-    @Value("${supabase.bucket}")
-    private String bucket;
-
-    @Value("${supabase.url}")
-    private String supabaseUrl;
 
     // Normalized note.
     @Transactional
@@ -132,7 +121,7 @@ public class DocumentService {
         String objectKey = "students/" + userId + "/subjects/" + subjectId + "/" + UUID.randomUUID() + "_" + safeName;
 
         String publicUrl;
-        if ("R2".equals(storageSettingsService.provider())) {
+        if ("R2".equals(storageSettingsService.providerForUpload(originalName))) {
             try {
                 cloudflareR2StorageService.upload(objectKey, uploadPayload.mediaType().toString(), uploadPayload.bytes());
                 publicUrl = "r2:" + objectKey;
@@ -141,15 +130,14 @@ public class DocumentService {
             }
         } else {
             try {
-                supabaseWebClient.post()
-                        .uri("/storage/v1/object/" + bucket + "/" + objectKey)
-                        .header("apikey", supabaseKey).header(HttpHeaders.AUTHORIZATION, "Bearer " + supabaseKey)
+                storageSettingsService.supabaseClient().post()
+                        .uri("/storage/v1/object/" + storageSettingsService.getEffectiveSupabaseBucket() + "/" + objectKey)
                         .header("x-upsert", "true").contentType(uploadPayload.mediaType()).bodyValue(uploadPayload.bytes())
                         .retrieve().toBodilessEntity().block();
             } catch (WebClientResponseException e) {
                 throw new BadRequestException("Supabase upload failed: HTTP " + e.getStatusCode().value() + " - " + e.getResponseBodyAsString());
             }
-            publicUrl = "/storage/v1/object/public/" + bucket + "/" + objectKey;
+            publicUrl = "/storage/v1/object/public/" + storageSettingsService.getEffectiveSupabaseBucket() + "/" + objectKey;
         }
 
         Document doc = new Document();
@@ -200,7 +188,7 @@ public class DocumentService {
                        d.uploaded_at,
                        d.created_at,
                        d.updated_at
-                FROM dbo.DOCUMENT d
+                FROM DOCUMENT d
                  WHERE d.subject_id = ?
                    AND d.user_id = ?
                    AND d.deleted_at IS NULL
@@ -373,7 +361,7 @@ public class DocumentService {
             // Normalized note.
             throw new ConflictException("This document is pending admin review. Please wait for the result.");
         }
-        
+
         // Normalized note.
         if ("PRIVATE".equals(current) && "PENDING_REVIEW".equals(newStatus) && doc.getUpdatedAt() != null) {
             LocalDateTime cooldownEnd = doc.getUpdatedAt().plusHours(1);
@@ -505,6 +493,7 @@ public class DocumentService {
         Map<String, Object> requestBody = Map.of(
                 "document_id", doc.getDocumentId(),
                 "title", doc.getTitle() != null ? doc.getTitle() : doc.getDocumentName(),
+                "custom_prompt", systemConfigService.prompt("prompt.moderation"),
                 "summary_text", summaryText != null ? summaryText : "",
                 "subject_name", subject.getSubjectName(),
                 "subject_code", subject.getSubjectCode() != null ? subject.getSubjectCode() : "",
@@ -513,13 +502,7 @@ public class DocumentService {
 
         Map<String, Object> result;
         try {
-            result = pythonAiWebClient.post()
-                    .uri("/api/documents/moderate")
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .bodyValue(requestBody)
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                    .block();
+            result = aiGateway.invoke("moderation", requestBody);
         } catch (Exception ex) {
             PublicReviewLog log = PublicReviewLog.builder()
                     .documentId(doc.getDocumentId())
@@ -738,17 +721,16 @@ public class DocumentService {
         try {
             String access = "EDIT".equalsIgnoreCase(permission) ? "edit" : "view";
             Integer announcementId = jdbcTemplate.queryForObject("""
-                INSERT INTO dbo.ANNOUNCEMENT (user_id, title, content, type, created_at)
-                OUTPUT INSERTED.announcement_id
-                VALUES (?, ?, ?, 'document', GETDATE())
+                INSERT INTO ANNOUNCEMENT (user_id, title, content, type, created_at)
+                VALUES (?, ?, ?, 'document', LOCALTIMESTAMP) RETURNING announcement_id
                 """, Integer.class,
                 recipientUserId,
                 "Document shared with you",
                 ownerName + " shared \"" + documentTitle + "\" with you. You have " + access + " access.");
 
             jdbcTemplate.update("""
-                INSERT INTO dbo.USER_ANNOUNCEMENT (user_id, announcement_id, is_read, read_at)
-                VALUES (?, ?, 0, NULL)
+                INSERT INTO USER_ANNOUNCEMENT (user_id, announcement_id, is_read, read_at)
+                VALUES (?, ?, FALSE, NULL)
                 """, recipientUserId, announcementId);
         } catch (Exception e) {
             log.warn("Could not create share notification for user {}: {}", recipientUserId, e.getMessage());
@@ -909,37 +891,27 @@ public class DocumentService {
 
     private void purgeDocumentDependencies(Integer id) {
         jdbcTemplate.update("""
-                DECLARE @documentId INT = ?;
-                DECLARE @QuestionIds TABLE (id INT);
-                DECLARE @QuizIds TABLE (id INT);
-                DECLARE @AttemptIds TABLE (id INT);
-
-                INSERT INTO @QuestionIds SELECT question_id FROM dbo.AI_QUESTION WHERE document_id = @documentId;
-                INSERT INTO @QuizIds SELECT quiz_id FROM dbo.QUIZ_TEST WHERE question_id IN (SELECT id FROM @QuestionIds);
-                INSERT INTO @AttemptIds
-                    SELECT attempt_id FROM dbo.TEST_ATTEMPT
-                    WHERE test_id IN (SELECT id FROM @QuizIds)
-                       OR question_id IN (SELECT id FROM @QuestionIds);
-
-                DELETE FROM dbo.USER_ANSWER WHERE attempt_id IN (SELECT id FROM @AttemptIds);
-                DELETE FROM dbo.TEST_RESULT WHERE attempt_id IN (SELECT id FROM @AttemptIds);
-                DELETE FROM dbo.TEST_ATTEMPT WHERE attempt_id IN (SELECT id FROM @AttemptIds);
-                DELETE FROM dbo.ANSWER_OPTION WHERE question_id IN (SELECT id FROM @QuizIds);
-                DELETE FROM dbo.QUIZ_TEST WHERE quiz_id IN (SELECT id FROM @QuizIds);
-                DELETE FROM dbo.STUDY_ACTIVITY
-                    WHERE document_id = @documentId
-                       OR summary_id IN (SELECT summary_id FROM dbo.AI_SUMMARY WHERE document_id = @documentId)
-                       OR session_id IN (SELECT session_id FROM dbo.CHAT_SESSION WHERE document_id = @documentId)
-                       OR question_id IN (SELECT id FROM @QuestionIds);
-                DELETE FROM dbo.REPORT WHERE document_id = @documentId;
-                DELETE FROM dbo.COMMENT WHERE document_id = @documentId;
-                DELETE FROM dbo.CHAT_MESSAGE WHERE session_id IN (SELECT session_id FROM dbo.CHAT_SESSION WHERE document_id = @documentId);
-                DELETE FROM dbo.CHAT_SESSION WHERE document_id = @documentId;
-                DELETE FROM dbo.AI_USAGE_LOG WHERE document_id = @documentId;
-                IF OBJECT_ID('dbo.AI_SUGGESTION', 'U') IS NOT NULL DELETE FROM dbo.AI_SUGGESTION WHERE document_id = @documentId;
-                DELETE FROM dbo.AI_SUMMARY WHERE document_id = @documentId;
-                DELETE FROM dbo.AI_QUESTION WHERE question_id IN (SELECT id FROM @QuestionIds);
-                DELETE FROM dbo.DOCUMENT_SHARE WHERE document_id = @documentId;
+                CREATE TEMP TABLE doc_arg ON COMMIT DROP AS SELECT CAST(? AS INT) AS id;
+                DELETE FROM USER_ANSWER WHERE attempt_id IN (SELECT attempt_id FROM test_attempt WHERE test_id IN (SELECT quiz_id FROM quiz_test WHERE question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg))) OR question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg)));
+                DELETE FROM TEST_RESULT WHERE attempt_id IN (SELECT attempt_id FROM test_attempt WHERE test_id IN (SELECT quiz_id FROM quiz_test WHERE question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg))) OR question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg)));
+                DELETE FROM TEST_ATTEMPT WHERE attempt_id IN (SELECT attempt_id FROM test_attempt WHERE test_id IN (SELECT quiz_id FROM quiz_test WHERE question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg))) OR question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg)));
+                DELETE FROM ANSWER_OPTION WHERE question_id IN (SELECT quiz_id FROM quiz_test WHERE question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg)));
+                DELETE FROM QUIZ_TEST WHERE quiz_id IN (SELECT quiz_id FROM quiz_test WHERE question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg)));
+                DELETE FROM STUDY_ACTIVITY
+                    WHERE document_id = (SELECT id FROM doc_arg)
+                       OR summary_id IN (SELECT summary_id FROM AI_SUMMARY WHERE document_id = (SELECT id FROM doc_arg))
+                       OR session_id IN (SELECT session_id FROM CHAT_SESSION WHERE document_id = (SELECT id FROM doc_arg))
+                       OR question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg));
+                DELETE FROM REPORT WHERE document_id = (SELECT id FROM doc_arg);
+                DELETE FROM COMMENT WHERE document_id = (SELECT id FROM doc_arg);
+                DELETE FROM CHAT_MESSAGE WHERE session_id IN (SELECT session_id FROM CHAT_SESSION WHERE document_id = (SELECT id FROM doc_arg));
+                DELETE FROM CHAT_SESSION WHERE document_id = (SELECT id FROM doc_arg);
+                DELETE FROM AI_USAGE_LOG WHERE document_id = (SELECT id FROM doc_arg);
+                DELETE FROM AI_SUGGESTION WHERE document_id = (SELECT id FROM doc_arg);
+                DELETE FROM AI_SUMMARY WHERE document_id = (SELECT id FROM doc_arg);
+                DELETE FROM AI_QUESTION WHERE question_id IN (SELECT question_id FROM ai_question WHERE document_id=(SELECT id FROM doc_arg));
+                DELETE FROM DOCUMENT_SHARE WHERE document_id = (SELECT id FROM doc_arg);
+                DROP TABLE doc_arg;
                 """, id);
     }
 
@@ -972,10 +944,8 @@ public class DocumentService {
         String objectKey = extractObjectKey(doc.getDocumentUrl());
         if (objectKey == null || objectKey.isBlank()) return;
         try {
-            supabaseWebClient.delete()
-                    .uri("/storage/v1/object/" + bucket + "/" + objectKey)
-                    .header("apikey", supabaseKey)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + supabaseKey)
+            storageSettingsService.supabaseClient().delete()
+                    .uri("/storage/v1/object/" + storageSettingsService.getEffectiveSupabaseBucket() + "/" + objectKey)
                     .retrieve().toBodilessEntity().block();
         } catch (Exception ignored) {}
     }
@@ -998,16 +968,10 @@ public class DocumentService {
         try {
             String text = resolveSummarizableText(doc);
             Integer maxChunks = request.getMaxChunks();
-            String customPrompt = systemConfigService != null ? systemConfigService.getValue("prompt.summary") : null;
+            String customPrompt = systemConfigService.prompt("prompt.summary");
 
-            Map<String, Object> result = pythonAiWebClient.post()
-                    .uri("/api/documents/summarize")
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                    .bodyValue(new PythonDocumentSummarizeRequest(
-                            doc.getDocumentId(), doc.getDocumentName(), text, null, maxChunks, customPrompt))
-                    .retrieve()
-                    .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
-                    .block();
+            Map<String, Object> result = aiGateway.invoke("summary", new PythonDocumentSummarizeRequest(
+                            doc.getDocumentId(), doc.getDocumentName(), text, null, maxChunks, customPrompt));
 
             if (result == null || result.get("summary") == null) {
                 String message = "AI service returned no summary for this document.";
@@ -1096,10 +1060,8 @@ public class DocumentService {
 
         byte[] bytes;
         try {
-            bytes = supabaseWebClient.get()
-                    .uri("/storage/v1/object/" + bucket + "/" + objectKey)
-                    .header("apikey", supabaseKey)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + supabaseKey)
+            bytes = storageSettingsService.supabaseClient().get()
+                    .uri("/storage/v1/object/" + storageSettingsService.getEffectiveSupabaseBucket() + "/" + objectKey)
                     .retrieve()
                     .bodyToMono(byte[].class)
                     .block();
@@ -1232,10 +1194,8 @@ public class DocumentService {
             return null;
         }
         try {
-            Map<String, Object> result = supabaseWebClient.post()
-                    .uri("/storage/v1/object/sign/" + bucket + "/" + objectKey)
-                    .header("apikey", supabaseKey)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + supabaseKey)
+            Map<String, Object> result = storageSettingsService.supabaseClient().post()
+                    .uri("/storage/v1/object/sign/" + storageSettingsService.getEffectiveSupabaseBucket() + "/" + objectKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .bodyValue(Map.of("expiresIn", 3600))
                     .retrieve()
@@ -1253,7 +1213,7 @@ public class DocumentService {
         if (relativeOrAbsoluteUrl == null || relativeOrAbsoluteUrl.startsWith("http")) {
             return relativeOrAbsoluteUrl;
         }
-        String base = supabaseUrl.endsWith("/") ? supabaseUrl.substring(0, supabaseUrl.length() - 1) : supabaseUrl;
+        String base = storageSettingsService.supabaseBaseUrl();
         String path = relativeOrAbsoluteUrl.startsWith("/") ? relativeOrAbsoluteUrl : "/" + relativeOrAbsoluteUrl;
         if (path.startsWith("/object/")) {
             path = "/storage/v1" + path;
@@ -1282,15 +1242,15 @@ public class DocumentService {
         if (queryStart >= 0) {
             value = value.substring(0, queryStart);
         }
-        String base = supabaseUrl.endsWith("/") ? supabaseUrl.substring(0, supabaseUrl.length() - 1) : supabaseUrl;
+        String base = storageSettingsService.supabaseBaseUrl();
         if (value.startsWith(base)) {
             value = value.substring(base.length());
         } else if (value.startsWith("http://") || value.startsWith("https://")) {
             return null;
         }
-        String publicPrefix = "/storage/v1/object/public/" + bucket + "/";
-        String signedPrefix = "/storage/v1/object/sign/" + bucket + "/";
-        String objectPrefix = "/storage/v1/object/" + bucket + "/";
+        String publicPrefix = "/storage/v1/object/public/" + storageSettingsService.getEffectiveSupabaseBucket() + "/";
+        String signedPrefix = "/storage/v1/object/sign/" + storageSettingsService.getEffectiveSupabaseBucket() + "/";
+        String objectPrefix = "/storage/v1/object/" + storageSettingsService.getEffectiveSupabaseBucket() + "/";
         if (value.startsWith(publicPrefix)) return safeObjectKey(value.substring(publicPrefix.length()));
         if (value.startsWith(signedPrefix)) return safeObjectKey(value.substring(signedPrefix.length()));
         if (value.startsWith(objectPrefix)) return safeObjectKey(value.substring(objectPrefix.length()));

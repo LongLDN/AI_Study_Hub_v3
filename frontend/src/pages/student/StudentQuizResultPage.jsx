@@ -34,7 +34,7 @@ function AnalyzingScreen() {
       <div className="mb-8 relative">
         <div
           className="w-24 h-24 rounded-full flex items-center justify-center"
-          style={{ border: "2px solid #6366f1", background: "#f5f3ff" }}
+          style={{ border: "2px solid #6366f1", background: "var(--dark-selected, #f5f3ff)" }}
         >
           <img
             src={logoIcon}
@@ -44,17 +44,17 @@ function AnalyzingScreen() {
         </div>
       </div>
 
-      <h1 className="text-3xl font-black mb-2" style={{ color: "#111827" }}>
+      <h1 className="text-3xl font-black mb-2" style={{ color: "var(--dark-title, #111827)" }}>
         Analyzing Your Results
       </h1>
-      <p className="text-sm mb-8" style={{ color: "#6b7280" }}>
+      <p className="text-sm mb-8" style={{ color: "var(--dark-muted, #6b7280)" }}>
         {steps[stepIdx]}
       </p>
 
       {/* Progress bar */}
       <div
         className="w-64 h-1.5 rounded-full overflow-hidden mb-4"
-        style={{ background: "#e5e7eb" }}
+        style={{ background: "var(--dark-border, #e5e7eb)" }}
       >
         <div
           className="h-1.5 rounded-full transition-all duration-100"
@@ -62,7 +62,7 @@ function AnalyzingScreen() {
         />
       </div>
 
-      <p className="text-xs" style={{ color: "#9ca3af" }}>
+      <p className="text-xs" style={{ color: "var(--dark-muted, #9ca3af)" }}>
         Please do not close this window.
       </p>
     </div>
@@ -116,24 +116,24 @@ function optionStyle(kind) {
   if (kind === "correct") {
     return {
       border: "1px solid #86efac",
-      background: "#ecfdf5",
-      color: "#065f46",
+      background: "var(--dark-success-bg, #ecfdf5)",
+      color: "var(--dark-success, #065f46)",
       labelColor: "#10b981",
     };
   }
   if (kind === "wrong") {
     return {
       border: "1px solid #fca5a5",
-      background: "#fff5f5",
-      color: "#991b1b",
+      background: "var(--dark-danger-bg, #fff5f5)",
+      color: "var(--dark-danger, #991b1b)",
       labelColor: "#ef4444",
     };
   }
   return {
-    border: "1px solid #e5e7eb",
-    background: "#ffffff",
-    color: "#374151",
-    labelColor: "#9ca3af",
+    border: "1px solid var(--dark-border, #e5e7eb)",
+    background: "var(--color-surface)",
+    color: "var(--dark-copy, #374151)",
+    labelColor: "var(--dark-muted, #9ca3af)",
   };
 }
 
@@ -173,7 +173,7 @@ function StudentQuizResultPage() {
         className="flex flex-col items-center justify-center gap-4"
         style={{ minHeight: "calc(100vh - 64px)" }}
       >
-        <p className="text-sm" style={{ color: "#ef4444" }}>
+        <p className="text-sm" style={{ color: "var(--dark-danger, #ef4444)" }}>
           {error || "No result available."}
         </p>
         <button
@@ -207,20 +207,20 @@ function StudentQuizResultPage() {
 
   const gradeColor =
     score >= 85 ? "#10b981" : score >= 70 ? "#f59e0b" : "#ef4444";
-  const gradeBg = score >= 85 ? "#d1fae5" : score >= 70 ? "#fef3c7" : "#fee2e2";
+  const gradeBg = score >= 85 ? "var(--dark-success-bg, #d1fae5)" : score >= 70 ? "var(--dark-warning-bg, #fef3c7)" : "var(--dark-danger-bg, #fee2e2)";
   const gradeText =
     score >= 85 ? "#065f46" : score >= 70 ? "#92400e" : "#991b1b";
 
   return (
     <div
       className="p-7"
-      style={{ background: "#f5f6fa", minHeight: "calc(100vh - 64px)" }}
+      style={{ background: "var(--dark-inset, #f5f6fa)", minHeight: "calc(100vh - 64px)" }}
     >
       {/* ── Breadcrumb + action buttons ── */}
       <div className="flex items-center justify-between mb-6">
         <div
           className="flex items-center gap-2 text-sm"
-          style={{ color: "#6b7280" }}
+          style={{ color: "var(--dark-muted, #6b7280)" }}
         >
           <button
             onClick={() => navigate("/student/practice-tests")}
@@ -239,7 +239,7 @@ function StudentQuizResultPage() {
             Practice Tests
           </button>
           <span>/</span>
-          <span style={{ color: "#111827", fontWeight: 500 }}>Quiz Review</span>
+          <span style={{ color: "var(--dark-title, #111827)", fontWeight: 500 }}>Quiz Review</span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -248,9 +248,9 @@ function StudentQuizResultPage() {
             onClick={() => navigate(`/student/quiz/${quizId}`)}
             className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl transition-colors"
             style={{
-              border: "1px solid #e5e7eb",
-              background: "#fff",
-              color: "#374151",
+              border: "1px solid var(--dark-border, #e5e7eb)",
+              background: "var(--color-surface)",
+              color: "var(--dark-copy, #374151)",
             }}
           >
             <svg
@@ -271,9 +271,9 @@ function StudentQuizResultPage() {
             onClick={() => navigate("/student/practice-tests/generate")}
             className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl transition-colors"
             style={{
-              border: "1px solid #e5e7eb",
-              background: "#fff",
-              color: "#374151",
+              border: "1px solid var(--dark-border, #e5e7eb)",
+              background: "var(--color-surface)",
+              color: "var(--dark-copy, #374151)",
             }}
           >
             <svg
@@ -316,15 +316,15 @@ function StudentQuizResultPage() {
       <div className="mb-5">
         <div
           className="bg-white rounded-2xl p-7"
-          style={{ border: "1px solid #e5e7eb" }}
+          style={{ border: "1px solid var(--dark-border, #e5e7eb)" }}
         >
           <p
             className="text-xs font-semibold uppercase tracking-widest mb-1"
-            style={{ color: "#9ca3af" }}
+            style={{ color: "var(--dark-muted, #9ca3af)" }}
           >
             Quiz Completed
           </p>
-          <h2 className="text-base font-bold mb-5" style={{ color: "#111827" }}>
+          <h2 className="text-base font-bold mb-5" style={{ color: "var(--dark-title, #111827)" }}>
             {result.title}
           </h2>
 
@@ -348,17 +348,17 @@ function StudentQuizResultPage() {
 
           <div
             className="grid grid-cols-3 gap-4 text-center pt-4"
-            style={{ borderTop: "1px solid #f3f4f6" }}
+            style={{ borderTop: "1px solid var(--dark-border, #f3f4f6)" }}
           >
             {[
               { label: "Correct", value: correct, color: "#10b981" },
-              { label: "Incorrect", value: wrong, color: "#ef4444" },
-              { label: "Time", value: timeLabel, color: "#374151" },
+              { label: "Incorrect", value: wrong, color: "var(--dark-danger, #ef4444)" },
+              { label: "Time", value: timeLabel, color: "var(--dark-copy, #374151)" },
             ].map(({ label, value, color }) => (
               <div key={label}>
                 <p
                   className="text-[10px] font-bold uppercase tracking-widest mb-1"
-                  style={{ color: "#9ca3af" }}
+                  style={{ color: "var(--dark-muted, #9ca3af)" }}
                 >
                   {label}
                 </p>
@@ -374,11 +374,11 @@ function StudentQuizResultPage() {
               khiến một dòng chữ chiếm bằng chỗ của cả khối điểm. */}
           <div
             className="flex items-center gap-2 flex-wrap pt-4 mt-4"
-            style={{ borderTop: "1px solid #f3f4f6" }}
+            style={{ borderTop: "1px solid var(--dark-border, #f3f4f6)" }}
           >
             <span
               className="text-[10px] font-bold uppercase tracking-widest"
-              style={{ color: "#9ca3af" }}
+              style={{ color: "var(--dark-muted, #9ca3af)" }}
             >
               Source
             </span>
@@ -390,7 +390,7 @@ function StudentQuizResultPage() {
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center gap-1.5 text-xs font-medium hover:underline"
-                  style={{ color: "#6366f1" }}
+                  style={{ color: "var(--dark-accent, #6366f1)" }}
                 >
                   <svg
                     width="12"
@@ -409,7 +409,7 @@ function StudentQuizResultPage() {
             ) : (
               <span
                 className="flex items-center gap-1.5 text-xs font-medium"
-                style={{ color: "#6366f1" }}
+                style={{ color: "var(--dark-accent, #6366f1)" }}
               >
                 <svg
                   width="12"
@@ -432,19 +432,19 @@ function StudentQuizResultPage() {
       {/* ── Question Review ── */}
       <div
         className="bg-white rounded-2xl overflow-hidden"
-        style={{ border: "1px solid #e5e7eb" }}
+        style={{ border: "1px solid var(--dark-border, #e5e7eb)" }}
       >
         {/* Header */}
         <div
           className="flex items-center justify-between px-6 py-4"
-          style={{ borderBottom: "1px solid #f3f4f6" }}
+          style={{ borderBottom: "1px solid var(--dark-border, #f3f4f6)" }}
         >
-          <h2 className="text-sm font-bold" style={{ color: "#111827" }}>
+          <h2 className="text-sm font-bold" style={{ color: "var(--dark-title, #111827)" }}>
             Question Review
           </h2>
           <div
             className="flex rounded-xl overflow-hidden"
-            style={{ border: "1px solid #e5e7eb" }}
+            style={{ border: "1px solid var(--dark-border, #e5e7eb)" }}
           >
             {[
               { label: "Show All Questions", value: false },
@@ -456,8 +456,8 @@ function StudentQuizResultPage() {
                 onClick={() => setShowIncorrectOnly(value)}
                 className="px-4 py-2 text-xs font-semibold transition-colors"
                 style={{
-                  background: showIncorrectOnly === value ? "#6366f1" : "#fff",
-                  color: showIncorrectOnly === value ? "#fff" : "#6b7280",
+                  background: showIncorrectOnly === value ? "#6366f1" : "var(--color-surface)",
+                  color: showIncorrectOnly === value ? "#fff" : "var(--dark-muted, #6b7280)",
                 }}
               >
                 {label}
@@ -469,7 +469,7 @@ function StudentQuizResultPage() {
         {filtered.length === 0 && (
           <div
             className="px-6 py-10 text-center text-sm"
-            style={{ color: "#9ca3af" }}
+            style={{ color: "var(--dark-muted, #9ca3af)" }}
           >
             {showIncorrectOnly
               ? "No incorrect answers — well done! 🎉"
@@ -477,7 +477,7 @@ function StudentQuizResultPage() {
           </div>
         )}
 
-        <div className="divide-y" style={{ borderColor: "#f3f4f6" }}>
+        <div className="divide-y" style={{ borderColor: "var(--dark-border, #f3f4f6)" }}>
           {filtered.map((q) => {
             const qNumber = questions.indexOf(q) + 1;
             const isCorrect = Boolean(q.isCorrect);
@@ -489,8 +489,8 @@ function StudentQuizResultPage() {
                   <span
                     className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-black flex-shrink-0"
                     style={{
-                      background: isCorrect ? "#d1fae5" : "#fee2e2",
-                      color: isCorrect ? "#065f46" : "#991b1b",
+                      background: isCorrect ? "var(--dark-success-bg, #d1fae5)" : "var(--dark-danger-bg, #fee2e2)",
+                      color: isCorrect ? "var(--dark-success, #065f46)" : "var(--dark-danger, #991b1b)",
                     }}
                   >
                     {qNumber}
@@ -499,14 +499,14 @@ function StudentQuizResultPage() {
                     <div className="flex items-center gap-2 mb-1.5">
                       <span
                         className="text-xs font-bold uppercase tracking-wider"
-                        style={{ color: isCorrect ? "#10b981" : "#ef4444" }}
+                        style={{ color: isCorrect ? "#10b981" : "var(--dark-danger, #ef4444)" }}
                       >
                         {isCorrect ? "Correct" : "Incorrect"}
                       </span>
                     </div>
                     <p
                       className="text-sm font-semibold leading-relaxed"
-                      style={{ color: "#111827" }}
+                      style={{ color: "var(--dark-title, #111827)" }}
                     >
                       {q.question}
                     </p>
@@ -538,7 +538,7 @@ function StudentQuizResultPage() {
                                     ? "#bbf7d0"
                                     : state.kind === "wrong"
                                       ? "#fecaca"
-                                      : "#f3f4f6",
+                                      : "var(--dark-inset, #f3f4f6)",
                                 color: style.color,
                               }}
                             >
@@ -557,7 +557,7 @@ function StudentQuizResultPage() {
                                 {state.isSelected && !state.isCorrect && (
                                   <span
                                     className="text-[10px] font-black uppercase tracking-wider"
-                                    style={{ color: "#ef4444" }}
+                                    style={{ color: "var(--dark-danger, #ef4444)" }}
                                   >
                                     Your Answer
                                   </span>
@@ -581,7 +581,7 @@ function StudentQuizResultPage() {
                     })}
                   </div>
                   {!q.selectedAnswer && (
-                    <p className="mt-3 text-xs italic" style={{ color: "#9ca3af" }}>
+                    <p className="mt-3 text-xs italic" style={{ color: "var(--dark-muted, #9ca3af)" }}>
                       Not answered
                     </p>
                   )}

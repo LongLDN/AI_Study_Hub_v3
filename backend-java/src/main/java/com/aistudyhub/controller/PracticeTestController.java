@@ -31,6 +31,11 @@ public class PracticeTestController {
         return practiceTestService.list(currentUser.id());
     }
 
+    @GetMapping("/count")
+    public long count() {
+        return practiceTestService.count(currentUser.id());
+    }
+
     @GetMapping("/{id}")
     public Map<String, Object> get(@PathVariable Integer id) {
         requireTestOwner(id);
@@ -78,7 +83,7 @@ public class PracticeTestController {
     @GetMapping("/attempts/{attemptId}/result")
     public Map<String, Object> getResult(@PathVariable Integer attemptId) {
         Integer count = jdbc.queryForObject("""
-            SELECT COUNT(*) FROM dbo.TEST_ATTEMPT WHERE attempt_id=:attemptId AND user_id=:userId
+            SELECT COUNT(*) FROM TEST_ATTEMPT WHERE attempt_id=:attemptId AND user_id=:userId
             """, Map.of("attemptId", attemptId, "userId", currentUser.id()), Integer.class);
         if (count == null || count == 0) throw new AccessDeniedException("You cannot access this test attempt.");
         return practiceTestService.getResult(attemptId);
@@ -86,8 +91,8 @@ public class PracticeTestController {
 
     private void requireTestOwner(Integer testId) {
         Integer count = jdbc.queryForObject("""
-            SELECT COUNT(*) FROM dbo.AI_QUESTION aq
-            JOIN dbo.DOCUMENT d ON d.document_id=aq.document_id
+            SELECT COUNT(*) FROM AI_QUESTION aq
+            JOIN DOCUMENT d ON d.document_id=aq.document_id
             WHERE aq.question_id=:testId AND d.user_id=:userId
             """, Map.of("testId", testId, "userId", currentUser.id()), Integer.class);
         if (count == null || count == 0) throw new AccessDeniedException("You cannot access this practice test.");

@@ -36,55 +36,55 @@ public class UserActivityService {
      * được hiện lại trong feed.
      */
     private static final String FEED_SQL = """
-            SELECT TOP (?) type, title, detail, occurred_at, document_id
+            SELECT type, title, detail, occurred_at, document_id
             FROM (
-                SELECT CAST('upload' AS NVARCHAR(20))            AS type,
-                       CAST(COALESCE(NULLIF(d.title, N''), d.document_name) AS NVARCHAR(255)) AS title,
-                       CAST(NULL AS NVARCHAR(100))               AS detail,
+                SELECT CAST('upload' AS VARCHAR(20))            AS type,
+                       CAST(COALESCE(NULLIF(d.title, ''), d.document_name) AS VARCHAR(255)) AS title,
+                       CAST(NULL AS VARCHAR(100))               AS detail,
                        d.uploaded_at                             AS occurred_at,
                        d.document_id                             AS document_id
-                FROM dbo.DOCUMENT d
+                FROM DOCUMENT d
                 WHERE d.user_id = ? AND d.deleted_at IS NULL
 
                 UNION ALL
 
-                SELECT CAST(CASE WHEN dr.read_seconds >= ? THEN 'read_done' ELSE 'read' END AS NVARCHAR(20)),
-                       CAST(COALESCE(NULLIF(d.title, N''), d.document_name) AS NVARCHAR(255)),
-                       CAST(NULL AS NVARCHAR(100)),
+                SELECT CAST(CASE WHEN dr.read_seconds >= ? THEN 'read_done' ELSE 'read' END AS VARCHAR(20)),
+                       CAST(COALESCE(NULLIF(d.title, ''), d.document_name) AS VARCHAR(255)),
+                       CAST(NULL AS VARCHAR(100)),
                        dr.last_read_at,
                        d.document_id
-                FROM dbo.DOCUMENT_READING dr
-                JOIN dbo.DOCUMENT d ON d.document_id = dr.document_id
+                FROM DOCUMENT_READING dr
+                JOIN DOCUMENT d ON d.document_id = dr.document_id
                 WHERE dr.user_id = ? AND d.deleted_at IS NULL
 
                 UNION ALL
 
-                SELECT CAST('quiz' AS NVARCHAR(20)),
-                       CAST(COALESCE(NULLIF(aq.title, N''), d.document_name) AS NVARCHAR(255)),
-                       CAST(CONCAT(tr.correct_answer, '/', tr.total_question) AS NVARCHAR(100)),
+                SELECT CAST('quiz' AS VARCHAR(20)),
+                       CAST(COALESCE(NULLIF(aq.title, ''), d.document_name) AS VARCHAR(255)),
+                       CAST(CONCAT(tr.correct_answer, '/', tr.total_question) AS VARCHAR(100)),
                        tr.generated_at,
                        d.document_id
-                FROM dbo.TEST_RESULT tr
-                JOIN dbo.TEST_ATTEMPT ta ON ta.attempt_id = tr.attempt_id
-                JOIN dbo.AI_QUESTION aq ON aq.question_id = ta.question_id
-                JOIN dbo.DOCUMENT d ON d.document_id = aq.document_id
+                FROM TEST_RESULT tr
+                JOIN TEST_ATTEMPT ta ON ta.attempt_id = tr.attempt_id
+                JOIN AI_QUESTION aq ON aq.question_id = ta.question_id
+                JOIN DOCUMENT d ON d.document_id = aq.document_id
                 WHERE ta.user_id = ? AND d.deleted_at IS NULL
 
                 UNION ALL
 
                 -- Một phiên chat = một dòng, mốc thời gian là câu hỏi gần nhất của user.
-                SELECT CAST('chat' AS NVARCHAR(20)),
-                       CAST(NULLIF(cs.session_title, N'') AS NVARCHAR(255)),
-                       CAST(NULL AS NVARCHAR(100)),
+                SELECT CAST('chat' AS VARCHAR(20)),
+                       CAST(NULLIF(cs.session_title, '') AS VARCHAR(255)),
+                       CAST(NULL AS VARCHAR(100)),
                        MAX(cm.created_at),
                        cs.document_id
-                FROM dbo.CHAT_SESSION cs
-                JOIN dbo.CHAT_MESSAGE cm ON cm.session_id = cs.session_id
+                FROM CHAT_SESSION cs
+                JOIN CHAT_MESSAGE cm ON cm.session_id = cs.session_id
                 WHERE cs.user_id = ? AND cm.session_type = 'user'
                 GROUP BY cs.session_id, cs.session_title, cs.document_id
             ) AS feed
             WHERE occurred_at IS NOT NULL
-            ORDER BY occurred_at DESC
+            ORDER BY occurred_at DESC LIMIT ?
             """;
 
     /** Feed mới nhất trước. Trả về danh sách rỗng nếu truy vấn lỗi — profile không nên vì thế mà chết. */
@@ -104,11 +104,10 @@ public class UserActivityService {
                                 occurredAt == null ? null : occurredAt.toLocalDateTime(),
                                 documentId);
                     },
-                    capped,
                     userId,
                     DocumentReadingService.READ_THRESHOLD_SECONDS, userId,
                     userId,
-                    userId);
+                    userId, capped);
         } catch (Exception e) {
             log.warn("Could not load activity feed for user {}: {}", userId, e.getMessage());
             return Collections.emptyList();

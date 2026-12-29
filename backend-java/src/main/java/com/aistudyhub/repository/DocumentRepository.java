@@ -36,41 +36,53 @@ public interface DocumentRepository extends JpaRepository<Document, Integer> {
     }
 
     @Query(value = """
-            SELECT sem.semester_id AS semesterId,
-                   sem.semester_name AS semesterName,
-                   sem.major_id AS majorId,
-                   m.major_name AS majorName,
-                   s.subject_id AS subjectId,
-                   s.subject_code AS subjectCode,
-                   s.subject_name AS subjectName,
+            SELECT sem.semester_id AS \"semesterId\",
+                   sem.semester_name AS \"semesterName\",
+                   sem.major_id AS \"majorId\",
+                   m.major_name AS \"majorName\",
+                   s.subject_id AS \"subjectId\",
+                   s.subject_code AS \"subjectCode\",
+                   s.subject_name AS \"subjectName\",
                    s.description AS description,
                    CASE WHEN COUNT(us.user_subject_id) > 0 THEN 1 ELSE 0 END AS added,
-                   COUNT(d.document_id) AS documentCount,
-                   COALESCE(SUM(d.document_size), 0) AS totalStorageBytes,
-                   MAX(d.created_at) AS latestDocumentAt
+                   COUNT(d.document_id) AS \"documentCount\",
+                   COALESCE(SUM(d.document_size), 0) AS \"totalStorageBytes\",
+                   MAX(d.created_at) AS \"latestDocumentAt\"
             FROM SUBJECT s
+            LEFT JOIN USER_SUBJECT us ON us.subject_id = s.subject_id
+                AND us.user_id = :userId
             -- Môn dùng chung (CSI106, PRF192, MLN111...) chỉ mang được một semester_id
             -- nên nó thuộc học kỳ của ngành chủ, rồi nối sang ngành khác qua
             -- SEMESTER_SUBJECT. Bám theo s.semester_id thôi thì sinh viên IA thêm CSI106
             -- sẽ thấy nó nằm dưới học kỳ của ngành chủ, kèm nhãn ngành sai.
             -- CROSS APPLY chọn đúng MỘT học kỳ, ưu tiên học kỳ thuộc ngành của người
             -- dùng; lấy cả tập rồi lọc sau sẽ nhân dòng lên theo số ngành có liên kết.
-            CROSS APPLY (
-                SELECT TOP 1 sm.semester_id, sm.semester_name, sm.major_id
-                FROM SEMESTER sm
-                WHERE sm.semester_id = s.semester_id
-                   OR sm.semester_id IN (
-                        SELECT ss.semester_id FROM SEMESTER_SUBJECT ss
-                        WHERE ss.subject_id = s.subject_id)
-                ORDER BY CASE WHEN sm.major_id =
-                                   (SELECT major_id FROM [USER] WHERE user_id = :userId)
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(a.semester_id,cs.semester_id) AS planned_id
+                FROM \"user\" u JOIN INTAKE i ON i.intake_id=u.intake_id
+                JOIN CURRICULUM_SUBJECT cs ON cs.curriculum_id=i.curriculum_id
+                LEFT JOIN STUDY_ADJUSTMENT a ON a.user_id=u.user_id AND a.intake_id=i.intake_id AND a.subject_id=cs.subject_id
+                WHERE u.user_id=:userId AND COALESCE(a.replacement_id,cs.subject_id)=s.subject_id
+            ) planTerm ON TRUE
+            CROSS JOIN LATERAL (
+                SELECT sm.semester_id, sm.semester_name, sm.major_id
+                FROM (
+                    SELECT us.library_semester_id AS semester_id
+                    UNION ALL SELECT planTerm.planned_id
+                    UNION ALL SELECT s.semester_id
+                    UNION ALL SELECT ss.semester_id FROM SEMESTER_SUBJECT ss
+                              WHERE ss.subject_id = s.subject_id
+                ) candidate
+                JOIN SEMESTER sm ON sm.semester_id = candidate.semester_id
+                ORDER BY CASE WHEN sm.semester_id=us.library_semester_id THEN 0
+                              WHEN sm.semester_id=planTerm.planned_id THEN 1 ELSE 2 END,
+                         CASE WHEN sm.major_id =
+                                   (SELECT major_id FROM \"user\" WHERE user_id = :userId)
                               THEN 0 ELSE 1 END,
-                         sm.semester_id
+                         sm.semester_id LIMIT 1
             ) sem
             -- LEFT JOIN: học kỳ dùng chung cho mọi ngành có major_id NULL.
             LEFT JOIN MAJOR m ON m.major_id = sem.major_id
-            LEFT JOIN USER_SUBJECT us ON us.subject_id = s.subject_id
-                AND us.user_id = :userId
             LEFT JOIN DOCUMENT d ON d.subject_id = s.subject_id
                 AND d.user_id = :userId
                 AND us.user_subject_id IS NOT NULL
@@ -102,14 +114,14 @@ public interface DocumentRepository extends JpaRepository<Document, Integer> {
                   AND d.deleted_at IS NULL
                   AND LOWER(d.document_name) NOT LIKE 'mock-%'
             )
-            SELECT s.subject_id AS subjectId,
-                   COUNT(d.document_id) AS documentCount,
-                   recent.document_id AS recentDocId,
-                   recent.title AS recentDocTitle,
-                   recent.document_name AS recentDocName,
-                   recent.document_type AS recentDocType,
-                   recent.document_url AS recentDocUrl,
-                   COALESCE(recent.uploaded_at, recent.created_at) AS recentDocUploadedAt
+            SELECT s.subject_id AS \"subjectId\",
+                   COUNT(d.document_id) AS \"documentCount\",
+                   recent.document_id AS \"recentDocId\",
+                   recent.title AS \"recentDocTitle\",
+                   recent.document_name AS \"recentDocName\",
+                   recent.document_type AS \"recentDocType\",
+                   recent.document_url AS \"recentDocUrl\",
+                   COALESCE(recent.uploaded_at, recent.created_at) AS \"recentDocUploadedAt\"
             FROM SUBJECT s
             LEFT JOIN DOCUMENT d ON d.subject_id = s.subject_id
                 AND d.visibility_status = 'PUBLIC'
@@ -171,7 +183,7 @@ public interface DocumentRepository extends JpaRepository<Document, Integer> {
                 WHERE d.file_hash = :fileHash
                   AND d.subject_id = :subjectId
                   AND l.review_status IN ('REJECTED', 'ADMIN_REJECTED')
-            ) THEN 1 ELSE 0 END AS BIT)
+            ) THEN 1 ELSE 0 END AS BOOLEAN)
             """, nativeQuery = true)
     boolean existsRejectedContentInSubject(@Param("fileHash") String fileHash,
                                            @Param("subjectId") Integer subjectId);
