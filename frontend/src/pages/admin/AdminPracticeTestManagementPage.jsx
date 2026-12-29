@@ -1,4 +1,8 @@
 import { useEffect, useState } from 'react';
+import AdminPageHeader from '../../components/admin/AdminPageHeader';
+import AdminMetricCard from '../../components/admin/AdminMetricCard';
+import { ChartColumn, CircleCheck, ClipboardList, Clock, Files, ListChecks, Sparkles } from 'lucide-react';
+import AdminTable from '../../components/admin/AdminTable';
 import { adminService } from '../../services/adminService';
 
 const STATUS_CFG = {
@@ -220,7 +224,7 @@ function PracticeTestManagementPage() {
     const visible = activeTab === 'all' ? pendingReviewQueue : pendingReviewQueue.filter(q => q.type === activeTab);
     return (
       <>
-      <div className="ptm-page">
+      <div className="admin-page">
         <button className="ptm-back-btn" type="button" onClick={() => setShowReviewQueue(false)}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
             <path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -228,7 +232,7 @@ function PracticeTestManagementPage() {
           Back to Practice Tests
         </button>
 
-        <h1 className="ptm-title">Question Review Queue</h1>
+        <AdminPageHeader title="Question Review Queue" />
 
         {/* Tabs */}
         <div className="rq-tabs">
@@ -462,7 +466,7 @@ function PracticeTestManagementPage() {
       {rqApprove && (
         <div className="lib-modal-overlay" onClick={() => setRqApprove(null)}>
           <div className="lib-modal-card lib-modal-delete" onClick={e => e.stopPropagation()}>
-            <div className="lib-modal-icon-wrap" style={{ background: '#d1fae5', color: '#047857' }}>
+            <div className="lib-modal-icon-wrap" style={{ background: 'var(--dark-success-bg, #d1fae5)', color: 'var(--dark-success, #047857)' }}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
                 <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                 <polyline points="22 4 12 14.01 9 11.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -505,7 +509,7 @@ function PracticeTestManagementPage() {
     const visibleQuestions = questions.slice(questionStart, questionStart + ITEMS_PER_PAGE);
     const s = STATUS_CFG[selectedTest.status] || {};
     return (
-      <div className="ptm-page">
+      <div className="admin-page">
         {/* Back */}
         <button className="ptm-back-btn" type="button" onClick={() => { setSelectedTest(null); setSelectedQuestions([]); }}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
@@ -515,36 +519,21 @@ function PracticeTestManagementPage() {
         </button>
 
         {error && (
-          <div className="admin-conversations-error">{error}</div>
+          <div className="error-message admin-conversations-error">{error}</div>
         )}
 
-        {/* Title row */}
-        <div className="ptm-detail-title-row">
-          <div>
-            <h1 className="ptm-title">{selectedTest.name}</h1>
-            <p className="ptm-subtitle">{selectedTest.subject} &nbsp;•&nbsp; {selectedTest.docs} documents &nbsp;•&nbsp; Created by {selectedTest.creator.name}</p>
-          </div>
+        <AdminPageHeader
+          title={selectedTest.name}
+          description={`${selectedTest.subject} • ${selectedTest.docs} documents • Created by ${selectedTest.creator.name}`}
+        >
           <span className={`ptm-status-badge ${s.cls}`}>{s.label}</span>
-        </div>
+        </AdminPageHeader>
 
-        {/* Stat cards */}
-        <div className="ptm-stats-row">
-          <div className="ptm-stat-card">
-            <div className="ptm-stat-label">TOTAL QUESTIONS</div>
-            <div className="ptm-stat-value">{selectedTest.questions}</div>
-          </div>
-          <div className="ptm-stat-card">
-            <div className="ptm-stat-label">TOTAL ATTEMPTS</div>
-            <div className="ptm-stat-value ptm-stat-blue">{selectedTest.attempts}</div>
-          </div>
-          <div className="ptm-stat-card">
-            <div className="ptm-stat-label">AVERAGE SCORE</div>
-            <div className={`ptm-stat-value ${selectedTest.avg < 65 ? 'ptm-stat-red' : 'ptm-stat-blue'}`}>{selectedTest.avg}%</div>
-          </div>
-          <div className="ptm-stat-card">
-            <div className="ptm-stat-label">DOCUMENTS USED</div>
-            <div className="ptm-stat-value">{selectedTest.docs}</div>
-          </div>
+        <div className="admin-metrics">
+          <AdminMetricCard label="Total Questions" value={selectedTest.questions} icon={ListChecks} />
+          <AdminMetricCard label="Total Attempts" value={selectedTest.attempts} icon={ClipboardList} tone="blue" />
+          <AdminMetricCard label="Average Score" value={`${selectedTest.avg}%`} icon={ChartColumn} tone={selectedTest.avg < 65 ? 'red' : 'green'} />
+          <AdminMetricCard label="Documents Used" value={selectedTest.docs} icon={Files} tone="orange" to="/admin/documents" />
         </div>
 
         {/* Questions table */}
@@ -798,35 +787,16 @@ function PracticeTestManagementPage() {
 
   return (
     <>
-    <div className="ptm-page">
-      {/* Header */}
-      <div className="ptm-header">
-        <h1 className="ptm-title">Practice Test Management</h1>
-        <p className="ptm-subtitle">Manage AI-generated quizzes, review question quality, and monitor student performance.</p>
-      </div>
+    <div className="admin-page">
+      <AdminPageHeader title="Practice Test Management"
+        description="Manage AI-generated quizzes, review question quality, and monitor student performance." />
 
-      {/* Stat Cards */}
-      <div className="ptm-stats-row">
-        <div className="ptm-stat-card">
-          <div className="ptm-stat-label">TOTAL TESTS</div>
-          <div className="ptm-stat-value">{practiceTests.length}</div>
-        </div>
-        <div className="ptm-stat-card">
-          <div className="ptm-stat-label">AI GENERATED TESTS</div>
-          <div className="ptm-stat-value ptm-stat-blue">{aiGeneratedCount}</div>
-        </div>
-        <div className="ptm-stat-card">
-          <div className="ptm-stat-label">PENDING REVIEW</div>
-          <div className="ptm-stat-value ptm-stat-orange">{pendingCount}</div>
-        </div>
-        <div className="ptm-stat-card">
-          <div className="ptm-stat-label">PUBLISHED TESTS</div>
-          <div className="ptm-stat-value">{publishedCount}</div>
-        </div>
-        <div className="ptm-stat-card">
-          <div className="ptm-stat-label">AVERAGE SCORE</div>
-          <div className="ptm-stat-value">{avgScore}%</div>
-        </div>
+      <div className="admin-metrics">
+        <AdminMetricCard label="Total Tests" value={practiceTests.length} icon={ClipboardList} />
+        <AdminMetricCard label="AI Generated" value={aiGeneratedCount} icon={Sparkles} tone="blue" />
+        <AdminMetricCard label="Pending Review" value={pendingCount} icon={Clock} tone="orange" to="/admin/question-review" />
+        <AdminMetricCard label="Published" value={publishedCount} icon={CircleCheck} tone="green" />
+        <AdminMetricCard label="Average Score" value={`${avgScore}%`} icon={ChartColumn} />
       </div>
 
       {/* Body: Table + Sidebar */}
@@ -834,7 +804,7 @@ function PracticeTestManagementPage() {
 
         {/* Left: Table Card */}
         <div className="ptm-table-card">
-          {error && <p style={{ color: '#dc2626', padding: '0 24px' }}>{error}</p>}
+          {error && <p className="error-message" style={{ padding: '0 24px' }}>{error}</p>}
           {/* Filters */}
           <div className="ptm-filters">
             {[
@@ -846,6 +816,7 @@ function PracticeTestManagementPage() {
               <div key={value} className="ptm-select-wrap">
                 <select
                   className="ptm-select"
+                  aria-label={options[0]}
                   value={value}
                   onChange={e => {
                     setter(e.target.value);
@@ -860,7 +831,7 @@ function PracticeTestManagementPage() {
           </div>
 
           {/* Table */}
-          <table className="ptm-table">
+          <AdminTable className="ptm-table">
             <thead>
               <tr>
                 <th>TEST NAME</th>
@@ -874,7 +845,7 @@ function PracticeTestManagementPage() {
             <tbody>
               {isLoading ? (
                 <tr>
-                  <td colSpan="6" style={{ textAlign: 'center', padding: '36px', color: '#8c8a9e' }}>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '36px', color: 'var(--dark-muted, #8c8a9e)' }}>
                     Loading practice tests from database...
                   </td>
                 </tr>
@@ -886,7 +857,7 @@ function PracticeTestManagementPage() {
                       <div className="ptm-test-name">{test.name}</div>
                       <div className="ptm-test-meta">{test.docs} documents • {test.questions} questions</div>
                     </td>
-                    <td className="ptm-cell-muted">{test.subject}</td>
+                    <td className="ptm-cell-muted">{test.subject?.split("_", 1)[0].trim() || test.subject}</td>
                     <td>
                       <div className="ptm-creator">
                         <div className="ptm-avatar" style={{ background: test.creator.color, color: test.creator.text }}>
@@ -907,14 +878,14 @@ function PracticeTestManagementPage() {
                     <td>
                       <div className="ptm-actions">
                         {/* View */}
-                        <button className="ptm-action-btn" aria-label="View" onClick={() => openTestDetail(test)}>
+                        <button className="ptm-action-btn" aria-label="View" title="View practice test" onClick={() => openTestDetail(test)}>
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                             <path d="M1 12C1 12 5 4 12 4s11 8 11 8-4 8-11 8S1 12 1 12Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
                             <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="2"/>
                           </svg>
                         </button>
                         {/* Delete */}
-                        <button className="ptm-action-btn ptm-action-delete" aria-label="Delete" onClick={() => setDeleteTest(test)}>
+                        <button className="ptm-action-btn ptm-action-delete" aria-label="Delete" title="Delete practice test" onClick={() => setDeleteTest(test)}>
                           <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
                             <polyline points="3 6 5 6 21 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
                             <path d="M19 6l-1 14H6L5 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
@@ -929,13 +900,13 @@ function PracticeTestManagementPage() {
               })}
               {!isLoading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan="6" style={{ textAlign: 'center', padding: '36px', color: '#8c8a9e' }}>
+                  <td colSpan="6" style={{ textAlign: 'center', padding: '36px', color: 'var(--dark-muted, #8c8a9e)' }}>
                     No practice tests found.
                   </td>
                 </tr>
               )}
             </tbody>
-          </table>
+          </AdminTable>
 
           {/* Pagination */}
           <div className="ptm-pagination">

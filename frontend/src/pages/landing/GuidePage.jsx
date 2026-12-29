@@ -112,7 +112,7 @@ function Hero() {
         style={{
           fontSize: "42px",
           fontWeight: "900",
-          color: "#1a1637",
+          color: "var(--dark-title, #1a1637)",
           margin: "0 0 16px",
           lineHeight: 1.15,
           letterSpacing: "-1px",
@@ -122,8 +122,8 @@ function Hero() {
       </h1>
       <p
         style={{
-          fontSize: "16px",
-          color: "#524f63",
+          fontSize: "14px",
+          color: "var(--dark-copy, #524f63)",
           lineHeight: "1.7",
           maxWidth: "480px",
           margin: "0 auto",
@@ -152,7 +152,7 @@ function GuideCards() {
         {/* Getting Started — rocket inside card */}
         <div
           style={{
-            background: "#f8f7ff",
+            background: "var(--dark-inset, #f8f7ff)",
             borderRadius: "20px",
             border: "1px solid rgba(99,82,229,0.1)",
             boxShadow: "0 2px 12px rgba(99,82,229,0.06)",
@@ -167,8 +167,8 @@ function GuideCards() {
               width: "52px",
               height: "52px",
               borderRadius: "18px",
-              background: "#edeafd",
-              color: "#4f46e5",
+              background: "var(--dark-selected, #edeafd)",
+              color: "var(--dark-accent, #4f46e5)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -179,9 +179,9 @@ function GuideCards() {
           </div>
           <h3
             style={{
-              fontSize: "22px",
+              fontSize: "18px",
               fontWeight: "800",
-              color: "#1a1637",
+              color: "var(--dark-title, #1a1637)",
               margin: "0 0 16px",
             }}
           >
@@ -203,8 +203,8 @@ function GuideCards() {
               <div
                 key={item}
                 style={{
-                  fontSize: "15px",
-                  color: "#6b6880",
+                  fontSize: "13px",
+                  color: "var(--dark-muted, #6b6880)",
                   lineHeight: "1.5",
                 }}
               >
@@ -352,7 +352,7 @@ function GuideCards() {
           </div>
           <h3
             style={{
-              fontSize: "22px",
+              fontSize: "18px",
               fontWeight: "800",
               color: "#fff",
               margin: "0 0 16px",
@@ -376,7 +376,7 @@ function GuideCards() {
               <div
                 key={item}
                 style={{
-                  fontSize: "14px",
+                  fontSize: "12.5px",
                   color: "rgba(255,255,255,0.8)",
                   lineHeight: "1.5",
                 }}
@@ -414,7 +414,7 @@ function GuideCards() {
         {/* Document Management */}
         <div
           style={{
-            background: "#f8f7ff",
+            background: "var(--dark-inset, #f8f7ff)",
             borderRadius: "20px",
             border: "1px solid rgba(99,82,229,0.1)",
             boxShadow: "0 2px 12px rgba(99,82,229,0.06)",
@@ -442,8 +442,8 @@ function GuideCards() {
               width: "52px",
               height: "52px",
               borderRadius: "18px",
-              background: "#edeafd",
-              color: "#4f46e5",
+              background: "var(--dark-selected, #edeafd)",
+              color: "var(--dark-accent, #4f46e5)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -454,9 +454,9 @@ function GuideCards() {
           </div>
           <h3
             style={{
-              fontSize: "22px",
+              fontSize: "18px",
               fontWeight: "800",
-              color: "#1a1637",
+              color: "var(--dark-title, #1a1637)",
               margin: "0 0 20px",
             }}
           >
@@ -478,22 +478,22 @@ function GuideCards() {
               <div
                 key={item.title}
                 style={{
-                  background: "#fff",
+                  background: "var(--color-surface)",
                   borderRadius: "12px",
                   padding: "14px 16px",
                 }}
               >
                 <div
                   style={{
-                    fontSize: "15px",
+                    fontSize: "13px",
                     fontWeight: "600",
-                    color: "#1a1637",
+                    color: "var(--dark-title, #1a1637)",
                     marginBottom: "4px",
                   }}
                 >
                   {item.title}
                 </div>
-                <div style={{ fontSize: "13px", color: "#9896a8" }}>
+                <div style={{ fontSize: "13px", color: "var(--dark-muted, #9896a8)" }}>
                   {item.sub}
                 </div>
               </div>
@@ -504,7 +504,7 @@ function GuideCards() {
         {/* Security & Privacy */}
         <div
           style={{
-            background: "#f8f7ff",
+            background: "var(--dark-inset, #f8f7ff)",
             borderRadius: "20px",
             border: "1px solid rgba(99,82,229,0.1)",
             boxShadow: "0 2px 12px rgba(99,82,229,0.06)",
@@ -516,8 +516,8 @@ function GuideCards() {
               width: "52px",
               height: "52px",
               borderRadius: "18px",
-              background: "#fef3c7",
-              color: "#d97706",
+              background: "var(--dark-warning-bg, #fef3c7)",
+              color: "var(--dark-warning, #d97706)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -528,9 +528,9 @@ function GuideCards() {
           </div>
           <h3
             style={{
-              fontSize: "22px",
+              fontSize: "18px",
               fontWeight: "800",
-              color: "#1a1637",
+              color: "var(--dark-title, #1a1637)",
               margin: "0 0 12px",
             }}
           >
@@ -538,8 +538,8 @@ function GuideCards() {
           </h3>
           <p
             style={{
-              fontSize: "15px",
-              color: "#6b6880",
+              fontSize: "13px",
+              color: "var(--dark-muted, #6b6880)",
               lineHeight: "1.7",
               margin: "0 0 20px",
             }}
@@ -567,11 +567,11 @@ function GuideCards() {
                   display: "flex",
                   alignItems: "center",
                   gap: "8px",
-                  fontSize: "14px",
-                  color: "#474554",
+                  fontSize: "12.5px",
+                  color: "var(--dark-copy, #474554)",
                 }}
               >
-                <span style={{ color: "#5046e5", flexShrink: 0 }}>
+                <span style={{ color: "var(--dark-accent, #5046e5)", flexShrink: 0 }}>
                   <CheckIcon />
                 </span>
                 {item}
@@ -584,9 +584,9 @@ function GuideCards() {
               display: "inline-flex",
               alignItems: "center",
               gap: "6px",
-              fontSize: "14px",
+              fontSize: "12.5px",
               fontWeight: "600",
-              color: "#5046e5",
+              color: "var(--dark-accent, #5046e5)",
               textDecoration: "none",
             }}
           >
@@ -611,7 +611,7 @@ function FAQ() {
     <div style={{ padding: "0 48px 80px", margin: "0 auto" }}>
       <div
         style={{
-          background: "#fff",
+          background: "var(--color-surface)",
           borderRadius: "24px",
           border: "1px solid rgba(99,82,229,0.1)",
           boxShadow: "0 2px 12px rgba(99,82,229,0.06)",
@@ -629,16 +629,16 @@ function FAQ() {
           <div>
             <h2
               style={{
-                fontSize: "32px",
+                fontSize: "25px",
                 fontWeight: "900",
-                color: "#1a1637",
+                color: "var(--dark-title, #1a1637)",
                 margin: "0 0 8px",
                 letterSpacing: "-0.5px",
               }}
             >
               Frequently Asked Questions
             </h2>
-            <p style={{ fontSize: "14px", color: "#524f63", margin: 0 }}>
+            <p style={{ fontSize: "12.5px", color: "var(--dark-copy, #524f63)", margin: 0 }}>
               Quick answers to common questions from the community.
             </p>
           </div>
@@ -646,10 +646,10 @@ function FAQ() {
             style={{
               padding: "10px 20px",
               borderRadius: "99px",
-              border: "1.5px solid #e0dbf5",
-              background: "#fff",
-              color: "#1a1637",
-              fontSize: "14px",
+              border: "1.5px solid var(--dark-control, #e0dbf5)",
+              background: "var(--color-surface)",
+              color: "var(--dark-title, #1a1637)",
+              fontSize: "12.5px",
               fontWeight: "600",
               cursor: "pointer",
               whiteSpace: "nowrap",
@@ -662,7 +662,7 @@ function FAQ() {
 
         <div style={{ display: "flex", flexDirection: "column" }}>
           {faqs.map((q, i) => (
-            <div key={i} style={{ borderBottom: "1px solid #ede9f8" }}>
+            <div key={i} style={{ borderBottom: "1px solid var(--dark-border, #ede9f8)" }}>
               <button
                 onClick={() => setOpen(open === i ? null : i)}
                 style={{
@@ -674,14 +674,14 @@ function FAQ() {
                   background: "none",
                   border: "none",
                   cursor: "pointer",
-                  fontSize: "16px",
+                  fontSize: "14px",
                   fontWeight: "700",
-                  color: "#1a1637",
+                  color: "var(--dark-title, #1a1637)",
                   textAlign: "left",
                 }}
               >
                 {q}
-                <span style={{ color: "#5046e5", flexShrink: 0 }}>
+                <span style={{ color: "var(--dark-accent, #5046e5)", flexShrink: 0 }}>
                   <PlusIcon />
                 </span>
               </button>
@@ -689,8 +689,8 @@ function FAQ() {
                 <div
                   style={{
                     padding: "0 0 24px",
-                    fontSize: "15px",
-                    color: "#6b6880",
+                    fontSize: "13px",
+                    color: "var(--dark-muted, #6b6880)",
                     lineHeight: "1.7",
                   }}
                 >
@@ -749,7 +749,7 @@ function CTA() {
         />
         <h2
           style={{
-            fontSize: "32px",
+            fontSize: "25px",
             fontWeight: "900",
             color: "#fff",
             margin: "0 0 16px",
@@ -760,7 +760,7 @@ function CTA() {
         </h2>
         <p
           style={{
-            fontSize: "15px",
+            fontSize: "13px",
             color: "rgba(255,255,255,0.75)",
             margin: "0 0 40px",
             lineHeight: "1.6",
@@ -783,7 +783,7 @@ function CTA() {
               borderRadius: "99px",
               background: "#fff",
               color: "#4338ca",
-              fontSize: "15px",
+              fontSize: "13px",
               fontWeight: "700",
               cursor: "pointer",
               border: "none",
@@ -798,7 +798,7 @@ function CTA() {
               background: "transparent",
               border: "2px solid rgba(255,255,255,0.4)",
               color: "#fff",
-              fontSize: "15px",
+              fontSize: "13px",
               fontWeight: "700",
               cursor: "pointer",
             }}

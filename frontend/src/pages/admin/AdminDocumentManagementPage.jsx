@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
+import AdminPageHeader from '../../components/admin/AdminPageHeader';
+import AdminMetricCard from '../../components/admin/AdminMetricCard';
+import { CircleCheck, CircleX, Clock, Files, HardDrive } from 'lucide-react';
+import AdminTable from '../../components/admin/AdminTable';
 import { adminService } from '../../services/adminService';
 import AdminDocumentTrashModal from '../../components/admin/AdminDocumentTrashModal';
 import { API_BASE_URL as API_BASE } from '../../config/api';
 
 const TYPE_CFG = {
-  PDF:  { bg: '#fee2e2', color: '#dc2626' },
-  DOCX: { bg: '#dbeafe', color: '#1d4ed8' },
-  PPTX: { bg: '#fef3c7', color: '#b45309' },
-  XLSX: { bg: '#d1fae5', color: '#047857' },
-  MP4:  { bg: '#ede9fe', color: '#7c3aed' },
+  PDF:  { bg: 'var(--dark-danger-bg, #fee2e2)', color: 'var(--dark-danger, #dc2626)' },
+  DOCX: { bg: 'var(--dark-info-bg, #dbeafe)', color: 'var(--dark-info, #1d4ed8)' },
+  PPTX: { bg: 'var(--dark-warning-bg, #fef3c7)', color: 'var(--dark-warning, #b45309)' },
+  XLSX: { bg: 'var(--dark-success-bg, #d1fae5)', color: 'var(--dark-success, #047857)' },
+  MP4:  { bg: 'var(--dark-selected, #ede9fe)', color: 'var(--dark-accent, #7c3aed)' },
 };
 
 const STATUS_CFG = {
@@ -44,7 +48,7 @@ function canEmbedPreview(type) {
 
 function TypeBadge({ type }) {
   const normalized = String(type || '').toUpperCase();
-  const c = TYPE_CFG[normalized] || { bg: '#f0edf8', color: '#5e5b73' };
+  const c = TYPE_CFG[normalized] || { bg: 'var(--dark-border, #f0edf8)', color: 'var(--dark-copy, #5e5b73)' };
   return (
     <span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: 5, background: c.bg, color: c.color, fontSize: 10, fontWeight: 800, letterSpacing: '0.04em', flexShrink: 0 }}>
       {normalized || 'FILE'}
@@ -53,12 +57,12 @@ function TypeBadge({ type }) {
 }
 
 function AiModerationBadge({ aiModeration }) {
-  if (!aiModeration || aiModeration.score == null) return <span style={{ color: '#9ca3af', fontSize: 11 }}>—</span>;
+  if (!aiModeration || aiModeration.score == null) return <span style={{ color: 'var(--dark-muted, #9ca3af)', fontSize: 11 }}>—</span>;
   const score = Number(aiModeration.score);
   let bg, color, label;
-  if (score >= 80) { bg = '#d1fae5'; color = '#047857'; label = 'High Match'; }
-  else if (score >= 50) { bg = '#fef3c7'; color = '#b45309'; label = 'Review Needed'; }
-  else { bg = '#fee2e2'; color = '#dc2626'; label = 'Low Match'; }
+  if (score >= 80) { bg = 'var(--dark-success-bg, #d1fae5)'; color = 'var(--dark-success, #047857)'; label = 'High Match'; }
+  else if (score >= 50) { bg = 'var(--dark-warning-bg, #fef3c7)'; color = 'var(--dark-warning, #b45309)'; label = 'Review Needed'; }
+  else { bg = 'var(--dark-danger-bg, #fee2e2)'; color = 'var(--dark-danger, #dc2626)'; label = 'Low Match'; }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3 }}>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 12, background: bg, color, fontSize: 11, fontWeight: 700 }}>
@@ -66,7 +70,7 @@ function AiModerationBadge({ aiModeration }) {
         {label}
       </span>
       {aiModeration.reviewStatus && (
-        <span style={{ fontSize: 10, color: '#6b7280', fontStyle: 'italic' }}>
+        <span style={{ fontSize: 10, color: 'var(--dark-muted, #6b7280)', fontStyle: 'italic' }}>
           {aiModeration.reviewStatus.replace(/_/g, ' ')}
         </span>
       )}
@@ -149,7 +153,7 @@ function FormattedAiReasoning({ reasoning }) {
 
   if (extracted.length === 0) {
     return (
-      <div style={{ fontSize: 12, color: '#334155', lineHeight: 1.6, whiteSpace: 'pre-wrap', marginTop: 8 }}>
+      <div style={{ fontSize: 12, color: 'var(--dark-copy, #334155)', lineHeight: 1.6, whiteSpace: 'pre-wrap', marginTop: 8 }}>
         {text.split('\n').map((line, idx) => {
           const scoreMatch = line.match(/(\d+\/(?:40|30|20|10|100))/);
           if (scoreMatch) {
@@ -157,7 +161,7 @@ function FormattedAiReasoning({ reasoning }) {
             return (
               <div key={idx} style={{ marginBottom: 6, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                 <span>{parts[0]}</span>
-                <span style={{ padding: '2px 8px', borderRadius: 6, background: scoreMatch[0].startsWith('0/') ? '#fee2e2' : '#e0e7ff', color: scoreMatch[0].startsWith('0/') ? '#dc2626' : '#3730a3', fontWeight: 800, fontSize: 11 }}>
+                <span style={{ padding: '2px 8px', borderRadius: 6, background: scoreMatch[0].startsWith('0/') ? 'var(--dark-danger-bg, #fee2e2)' : 'var(--dark-selected, #e0e7ff)', color: scoreMatch[0].startsWith('0/') ? 'var(--dark-danger, #dc2626)' : 'var(--dark-accent, #3730a3)', fontWeight: 800, fontSize: 11 }}>
                   {scoreMatch[0]}
                 </span>
                 <span>{parts[1]}</span>
@@ -173,24 +177,24 @@ function FormattedAiReasoning({ reasoning }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
       {mainExplanation && (
-        <p style={{ fontSize: 12, color: '#475569', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>
+        <p style={{ fontSize: 12, color: 'var(--dark-copy, #475569)', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>
           {mainExplanation}
         </p>
       )}
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: '#ffffff', padding: '10px 12px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-        <span style={{ fontSize: 11, fontWeight: 800, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, background: 'var(--color-surface)', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--dark-border, #e2e8f0)' }}>
+        <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--dark-muted, #64748b)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
           Rubric Breakdown (Detailed Criteria)
         </span>
 
         {extracted.map((c, idx) => (
-          <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderBottom: idx < extracted.length - 1 ? '1px dashed #f1f5f9' : 'none' }}>
+          <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, padding: '6px 0', borderBottom: idx < extracted.length - 1 ? '1px dashed var(--dark-border, #f1f5f9)' : 'none' }}>
             <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#1e293b' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--dark-title, #1e293b)' }}>
                 • {c.title}
               </div>
               {c.note && (
-                <div style={{ fontSize: 11, color: '#64748b', marginTop: 2, lineHeight: 1.4 }}>
+                <div style={{ fontSize: 11, color: 'var(--dark-muted, #64748b)', marginTop: 2, lineHeight: 1.4 }}>
                   {c.note}
                 </div>
               )}
@@ -201,8 +205,8 @@ function FormattedAiReasoning({ reasoning }) {
               borderRadius: 12,
               fontSize: 11,
               fontWeight: 800,
-              background: c.score.startsWith('0/') ? '#fee2e2' : '#e0e7ff',
-              color: c.score.startsWith('0/') ? '#dc2626' : '#3730a3',
+              background: c.score.startsWith('0/') ? 'var(--dark-danger-bg, #fee2e2)' : 'var(--dark-selected, #e0e7ff)',
+              color: c.score.startsWith('0/') ? 'var(--dark-danger, #dc2626)' : 'var(--dark-accent, #3730a3)',
               flexShrink: 0
             }}>
               {c.score}
@@ -401,7 +405,7 @@ function DocumentManagementPage() {
       semesterId: '',
       subjectId: String(document.subjectId || ''),
       type: String(document.type || 'PDF').toUpperCase(),
-      status: document.status || 'Pending',
+      status: document.status || '',
     });
     try {
       const semesters = await adminService.getLibrarySemesters();
@@ -442,7 +446,7 @@ function DocumentManagementPage() {
         title: editForm.title.trim(),
         subjectId: Number(editForm.subjectId),
         type: editForm.type,
-        status: editForm.status,
+        status: editForm.status !== editDoc.status ? editForm.status || undefined : undefined,
       });
       updateDocumentInState(updatedDocument);
       setEditDoc(null);
@@ -453,7 +457,7 @@ function DocumentManagementPage() {
     }
   };
 
-  const getCourseLabel = (doc) => [doc.semester, doc.course].filter(Boolean).join(' / ') || 'Unassigned Course';
+  const getCourseLabel = (doc) => [doc.semester, doc.subjectCode || doc.course].filter(Boolean).join(' / ') || 'Unassigned Course';
   const courseOptions = ['All Courses', ...Array.from(new Set(documents.map(getCourseLabel))).sort()];
   const statusPriority = { Pending: 0, Approved: 1, Rejected: 2 };
 
@@ -486,33 +490,16 @@ function DocumentManagementPage() {
           }}
         />
       )}
-      <div className="dm-page">
-        <div>
-          <h1 className="dm-title">Document Management</h1>
-          <p className="dm-subtitle">Review and approve files uploaded by users. Published documents are accessible to all enrolled students.</p>
-        </div>
+      <div className="admin-page">
+        <AdminPageHeader title="Document Management"
+          description="Review student uploads and approve documents for enrolled students." />
 
-        <div className="dm-stats-row">
-          <div className="dm-stat-card">
-            <div className="dm-stat-label">TOTAL DOCUMENTS</div>
-            <div className="dm-stat-value">{documents.length}</div>
-          </div>
-          <div className="dm-stat-card">
-            <div className="dm-stat-label">PENDING REVIEW</div>
-            <div className="dm-stat-value dm-stat-orange">{pending}</div>
-          </div>
-          <div className="dm-stat-card">
-            <div className="dm-stat-label">APPROVED</div>
-            <div className="dm-stat-value dm-stat-green">{approved}</div>
-          </div>
-          <div className="dm-stat-card">
-            <div className="dm-stat-label">REJECTED</div>
-            <div className="dm-stat-value dm-stat-red">{rejected}</div>
-          </div>
-          <div className="dm-stat-card">
-            <div className="dm-stat-label">TOTAL SIZE</div>
-            <div className="dm-stat-value" style={{ fontSize: 22 }}>{totalSize.toFixed(1)} MB</div>
-          </div>
+        <div className="admin-metrics">
+          <AdminMetricCard label="Total Documents" value={documents.length} icon={Files} />
+          <AdminMetricCard label="Pending Review" value={pending} icon={Clock} tone="orange" />
+          <AdminMetricCard label="Approved" value={approved} icon={CircleCheck} tone="green" />
+          <AdminMetricCard label="Rejected" value={rejected} icon={CircleX} tone="red" />
+          <AdminMetricCard label="Total Size" value={`${totalSize.toFixed(1)} MB`} icon={HardDrive} tone="blue" to="/admin/storage" />
         </div>
 
         <div className="dm-table-card">
@@ -523,13 +510,13 @@ function DocumentManagementPage() {
               { value: typeFilter, options: TYPES, setter: setTypeFilter },
             ].map(({ value, options, setter }) => (
               <div key={value} className="ptm-select-wrap">
-                <select className="ptm-select" value={value} onChange={e => setter(e.target.value)}>
+                <select className="ptm-select" aria-label={options[0]} value={value} onChange={e => setter(e.target.value)}>
                   {options.map(o => <option key={o}>{o}</option>)}
                 </select>
                 <ChevronIcon />
               </div>
             ))}
-            <span className="dm-filter-result">{filtered.length} documents</span>
+            <span className="dm-filter-result">{filtered.length} {filtered.length === 1 ? 'document' : 'documents'}</span>
             <button
               type="button"
               onClick={() => setShowTrash(true)}
@@ -541,11 +528,11 @@ function DocumentManagementPage() {
             </button>
           </div>
 
-          {error && <div className="dm-empty" style={{ color: '#dc2626' }}>{error}</div>}
+          {error && <div className="error-message dm-empty">{error}</div>}
           {isLoading && <div className="dm-empty">Loading documents...</div>}
 
           {!isLoading && (
-            <table className="dm-table">
+            <AdminTable className="dm-table">
               <thead>
                 <tr>
                   <th>DOCUMENT</th>
@@ -576,12 +563,11 @@ function DocumentManagementPage() {
                         </div>
                       </td>
                       <td className="dm-cell-muted">
-                        <div style={{ fontWeight: 700, color: '#2f2a3d' }}>{doc.course}</div>
-                        <div style={{ marginTop: 3, fontSize: 11, color: '#8b8798' }}>{doc.semester}</div>
+                        <strong title={doc.course} style={{ color: 'var(--admin-title)' }}>{doc.subjectCode || doc.course}</strong>
                       </td>
                       <td>
                         <div className="dm-uploader">
-                          <div className="dm-avatar" style={{ background: uploader.color || '#DBEAFE', color: uploader.text || '#1D4ED8' }}>
+                          <div className="dm-avatar" style={{ background: uploader.color || 'var(--dark-info-bg, #DBEAFE)', color: uploader.text || 'var(--dark-info, #1D4ED8)' }}>
                             {uploader.initials || 'U'}
                           </div>
                           <span className="dm-uploader-name">{uploader.name || 'Unknown'}</span>
@@ -589,7 +575,7 @@ function DocumentManagementPage() {
                       </td>
                       <td className="dm-cell-muted">{doc.uploadedAt}</td>
                       <td className="dm-cell-muted">{doc.size}</td>
-                      <td><span className={`dm-status-badge ${s.cls || ''}`}>{s.label || doc.status}</span></td>
+                      <td>{s.label ? <span className={`dm-status-badge ${s.cls}`}>{s.label}</span> : '—'}</td>
                       <td><AiModerationBadge aiModeration={doc.aiModeration} /></td>
                       <td>
                         <div className="dm-actions">
@@ -608,7 +594,7 @@ function DocumentManagementPage() {
                   );
                 })}
               </tbody>
-            </table>
+            </AdminTable>
           )}
 
           {!isLoading && filtered.length === 0 && <div className="dm-empty">No documents match the selected filters.</div>}
@@ -623,7 +609,7 @@ function DocumentManagementPage() {
                 <div>
                   <h2 className="dm-preview-title">{preview.title}</h2>
                   <p className="dm-preview-meta">
-                    <TypeBadge type={preview.type} />&nbsp;&nbsp;{preview.course} &nbsp;&bull;&nbsp; {preview.semester} &nbsp;&bull;&nbsp; {preview.size}
+                    <TypeBadge type={preview.type} />&nbsp;&nbsp;{preview.subjectCode || preview.course} &nbsp;&bull;&nbsp; {preview.semester} &nbsp;&bull;&nbsp; {preview.size}
                   </p>
                 </div>
               </div>
@@ -636,7 +622,7 @@ function DocumentManagementPage() {
                     <iframe className="dm-preview-frame" title={`Preview ${preview.title}`} src={previewUrl} />
                   ) : (
                     <div className="dm-preview-thumb">
-                      <p>{previewError || 'Loading preview...'}</p>
+                      <p className={previewError ? "error-message" : undefined}>{previewError || 'Loading preview...'}</p>
                     </div>
                   )
                 ) : (
@@ -658,7 +644,7 @@ function DocumentManagementPage() {
                 </div>
                 <div className="dm-preview-info-row">
                   <span>Status</span>
-                  <span className={`dm-status-badge ${STATUS_CFG[preview.status]?.cls || ''}`}>{STATUS_CFG[preview.status]?.label || preview.status}</span>
+                  {preview.status ? <span className={`dm-status-badge ${STATUS_CFG[preview.status]?.cls || ''}`}>{STATUS_CFG[preview.status]?.label || preview.status}</span> : '—'}
                 </div>
                 <div className="dm-preview-info-row dm-preview-info-description">
                   <span>Description</span>
@@ -676,10 +662,10 @@ function DocumentManagementPage() {
                 </div>
 
                 {preview.aiModeration && preview.aiModeration.score != null && (
-                  <div style={{ marginTop: 16, padding: '14px 16px', background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0' }}>
+                  <div style={{ marginTop: 16, padding: '14px 16px', background: 'var(--dark-inset, #f8fafc)', borderRadius: 10, border: '1px solid var(--dark-border, #e2e8f0)' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 2a7 7 0 017 7c0 3-2 5.5-4 7l-1 2H10l-1-2c-2-1.5-4-4-4-7a7 7 0 017-7z" stroke="#6366f1" strokeWidth="2"/><path d="M10 18h4M11 22h2" stroke="#6366f1" strokeWidth="2" strokeLinecap="round"/></svg>
-                      <strong style={{ fontSize: 13, color: '#1e1b4b' }}>AI Moderation Suggestion</strong>
+                      <strong style={{ fontSize: 13, color: 'var(--admin-title)' }}>AI Moderation Suggestion</strong>
                     </div>
                     <div style={{ marginBottom: 8 }}>
                       <AiModerationBadge aiModeration={preview.aiModeration} />
@@ -744,12 +730,13 @@ function DocumentManagementPage() {
                 <label className="lib-form-label" htmlFor="edit-document-status">Status</label>
                 <select id="edit-document-status" className="lib-form-input" value={editForm.status} disabled={isSaving}
                   onChange={e => setEditForm(current => ({ ...current, status: e.target.value }))}>
+                  {!editDoc.status && <option value="">—</option>}
                   {STATUSES.slice(1).map(status => <option key={status}>{status}</option>)}
                 </select>
               </div>
             </div>
 
-            {editError && <p className="dm-edit-error">{editError}</p>}
+            {editError && <p className="error-message dm-edit-error">{editError}</p>}
 
             <div className="lib-modal-footer">
               <button type="button" className="lib-modal-cancel-btn" disabled={isSaving} onClick={() => setEditDoc(null)}>Cancel</button>
@@ -764,7 +751,7 @@ function DocumentManagementPage() {
       {approveDoc && (
         <div className="lib-modal-overlay" onClick={() => setApproveDoc(null)}>
           <div className="lib-modal-card lib-modal-delete" onClick={e => e.stopPropagation()}>
-            <div className="lib-modal-icon-wrap" style={{ background: '#d1fae5', color: '#047857' }}><CheckIcon /></div>
+            <div className="lib-modal-icon-wrap" style={{ background: 'var(--dark-success-bg, #d1fae5)', color: 'var(--dark-success, #047857)' }}><CheckIcon /></div>
             <h2 className="lib-modal-title">Approve & Publish</h2>
             <p className="lib-modal-subtitle">This document will be published and accessible to enrolled students.</p>
             <div className="dm-confirm-doc">

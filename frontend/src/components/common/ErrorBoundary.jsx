@@ -28,7 +28,7 @@ class ErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="p-10 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm my-8 mx-auto max-w-lg">
+        <div className="p-10 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm my-auto mx-auto max-w-lg">
           <h1 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 mb-2">Something went wrong</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
             This page encountered an issue while loading. Try reloading or return to Home.

@@ -34,19 +34,29 @@ async function request(path, options = {}) {
 }
 
 export const adminService = {
+  discardDraft: id => request('/api/admin/curricula/' + id + '/draft', { method: 'DELETE' }),
+  reassignIntake: (id, version) => request('/api/admin/curricula/intakes/' + id + '/version/' + version, { method: 'PUT' }),
+  curricula: major => request('/api/admin/curricula/' + major),
+  saveVersion: (major, data) => request('/api/admin/curricula/' + major, { method: 'POST', body: JSON.stringify(data) }),
+  archiveVersion: id => request('/api/admin/curricula/' + id + '/archive', { method: 'PUT' }),
+  deleteVersion: id => request('/api/admin/curricula/versions/' + id, { method: 'DELETE' }),
+  updateIntake: (major,id,data) => request('/api/admin/curricula/' + major + '/intakes/' + id, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteIntake: id => request('/api/admin/curricula/intakes/' + id, { method: 'DELETE' }),
+  createIntake: (major, data) => request('/api/admin/curricula/' + major + '/intakes', { method: 'POST', body: JSON.stringify(data) }),
+  assignIntake: (user, intakeId) => request('/api/admin/curricula/students/' + user, { method: 'PUT', body: JSON.stringify({ intakeId }) }),
+  adjustStudyPlan: (user, data) => request('/api/admin/curricula/students/' + user + '/adjustment', { method: 'PUT', body: JSON.stringify(data) }),
+  getLibraryPlacements: () => request('/api/admin/library/placements'),
+  saveLibraryPlacement: (id, semesterName) => request('/api/admin/library/placements/' + id, {
+    method: 'PUT', body: JSON.stringify({ semesterName }),
+  }),
+  getAiTasks: () => request('/api/admin/ai-routing/tasks'),
+  saveAiTasks: data => request('/api/admin/ai-routing/tasks', { method: 'PUT', body: JSON.stringify(data) }),
+  getAiModels: () => request('/api/admin/ai-routing/models'),
+  validateAiModel: data => request('/api/admin/ai-routing/models/validate', { method:'POST', body:JSON.stringify(data) }),
+  testAiModel: (data, signal) => request('/api/admin/ai-routing/models/test', { signal, method:'POST', body:JSON.stringify(data) }),
+  saveAiModel: data => request('/api/admin/ai-routing/models', { method:'PUT', body:JSON.stringify(data) }),
+  deleteAiModel: data => request('/api/admin/ai-routing/models', { method:'DELETE', body:JSON.stringify(data) }),
   getDashboard: async () => request('/api/admin/dashboard'),
-  getAiConfigs: async () => request('/api/admin/ai-config'),
-  saveAiConfig: async (provider, data) => request(`/api/admin/ai-config/${provider}`, {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  }),
-  testAiConfig: async (provider, data) => request(`/api/admin/ai-config/${provider}/test`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  }),
-  clearAiConfigKey: async (provider) => request(`/api/admin/ai-config/${provider}/key`, {
-    method: 'DELETE',
-  }),
   getStorageSettings: async () => request('/api/admin/storage-settings'),
   saveStorageSettings: async (data) => request('/api/admin/storage-settings', {
     method: 'PUT', body: JSON.stringify(data),
@@ -150,13 +160,6 @@ export const adminService = {
   deleteLibraryCourse: async (courseId, deleteDocuments = false) => request(`/api/admin/library/courses/${courseId}?deleteDocuments=${deleteDocuments ? 'true' : 'false'}`, {
     method: 'DELETE',
   }),
-  searchSubjects: async (query = '') => request(`/api/admin/library/subjects/search?q=${encodeURIComponent(query)}`),
-  linkSubjectToSemester: async (semesterId, subjectId) => request(`/api/admin/library/semesters/${semesterId}/link-subject/${subjectId}`, {
-    method: 'POST',
-  }),
-  unlinkSubjectFromSemester: async (semesterId, subjectId) => request(`/api/admin/library/semesters/${semesterId}/link-subject/${subjectId}`, {
-    method: 'DELETE',
-  }),
   getDocuments: async () => request('/api/admin/document-management'),
   getDocumentsBySubject: async (subjectId) => request(`/api/admin/library/courses/${subjectId}/documents`),
   getDocumentTrash: async () => request('/api/admin/documents/trash'),
@@ -207,7 +210,9 @@ export const adminService = {
   deletePaymentPlan: async (plan) => request(`/api/admin/plans/${plan}`, {
     method: 'DELETE',
   }),
+  setStarterPlan: id => request('/api/admin/plans/starter/' + id, { method: 'PUT' }),
   getPlanVersions: async () => request('/api/admin/plans'),
+  getPlanAudiences: planId => request(`/api/admin/plans/${planId}/audiences`),
   getPlanSubscriptions: async () => request('/api/admin/plans/subscriptions'),
   getPlanVersionSubscribers: async (versionId) => request(`/api/admin/plans/versions/${versionId}/subscribers`),
   // Omit subscriptionIds to migrate every subscriber still on this version.

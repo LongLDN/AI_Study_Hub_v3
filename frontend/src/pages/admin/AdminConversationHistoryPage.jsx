@@ -66,15 +66,8 @@ export default function AdminConversationHistoryPage() {
 
   return (
     <div className="admin-conversations-page">
-      <div className="admin-conversations-heading">
-        <div>
-          <h1 className="as-page-title">Chat History</h1>
-          <p>Read-only view of user conversations with AI Tutor.</p>
-        </div>
-        <span className="admin-readonly-badge">Read only</span>
-      </div>
 
-      {error && <div className="admin-conversations-error">{error}</div>}
+      {error && <div className="error-message admin-conversations-error">{error}</div>}
 
       <div className="admin-conversations-shell">
         <aside className="admin-conversations-list">

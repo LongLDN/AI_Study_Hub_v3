@@ -25,37 +25,39 @@ public class AdminController {
     @GetMapping("/dashboard")
     public Map<String, Object> dashboard() {
         Map<String, Object> users = one("""
-            SELECT COUNT(*) AS totalUsers,
-                   COALESCE(SUM(CASE WHEN created_at >= DATEADD(day, -30, GETDATE()) THEN 1 ELSE 0 END), 0) AS newUsersThisMonth
-            FROM dbo.[USER]
+            SELECT COUNT(*) AS \"totalUsers\",
+                   COALESCE(SUM(CASE WHEN created_at >= (LOCALTIMESTAMP - interval '30 days') THEN 1 ELSE 0 END), 0) AS \"newUsersThisMonth\"
+            FROM \"user\"
             """, Map.of());
         Map<String, Object> revenue = one("""
-            SELECT COALESCE(SUM(CASE WHEN ph.payment_status = 'Success' THEN ph.amount ELSE 0 END), 0) AS totalRevenue,
-                   COALESCE(SUM(CASE WHEN ph.payment_status = 'Success' AND UPPER(sp.plan_name) = 'PLUS' THEN ph.amount ELSE 0 END), 0) AS plusRevenue,
-                   COALESCE(SUM(CASE WHEN ph.payment_status = 'Success' AND UPPER(sp.plan_name) = 'PRO' THEN ph.amount ELSE 0 END), 0) AS proRevenue
-            FROM dbo.PAYMENT_HISTORY ph
-            JOIN dbo.USER_SUBSCRIPTION us ON us.subscription_id = ph.subscription_id
-            JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+            SELECT COALESCE(SUM(CASE WHEN ph.payment_status = 'Success' THEN ph.amount ELSE 0 END), 0) AS \"totalRevenue\",
+                   COALESCE(SUM(CASE WHEN ph.payment_status = 'Success' AND UPPER(sp.plan_name) = 'PLUS' THEN ph.amount ELSE 0 END), 0) AS \"plusRevenue\",
+                   COALESCE(SUM(CASE WHEN ph.payment_status = 'Success' AND UPPER(sp.plan_name) = 'PRO' THEN ph.amount ELSE 0 END), 0) AS \"proRevenue\"
+            FROM PAYMENT_HISTORY ph
+            JOIN USER_SUBSCRIPTION us ON us.subscription_id = ph.subscription_id
+            JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
             """, Map.of());
         Map<String, Object> documents = one("""
-            SELECT COUNT(*) AS totalDocuments,
-                   COALESCE(SUM(CAST(document_size AS DECIMAL(18,2)) / 1048576), 0) AS totalSizeMb,
-                   COALESCE(SUM(CASE WHEN visibility_status = 'PUBLIC' THEN 1 ELSE 0 END), 0) AS approvedDocuments,
-                   COALESCE(SUM(CASE WHEN visibility_status = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0) AS pendingDocuments
-            FROM dbo.DOCUMENT
+            SELECT COUNT(*) AS \"totalDocuments\",
+                   COALESCE(SUM(CAST(document_size AS DECIMAL(18,2)) / 1048576), 0) AS \"totalSizeMb\",
+                   COALESCE(SUM(CASE WHEN visibility_status = 'PUBLIC' THEN 1 ELSE 0 END), 0) AS \"approvedDocuments\",
+                   COALESCE(SUM(CASE WHEN visibility_status = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0) AS \"pendingDocuments\"
+            FROM DOCUMENT
             """, Map.of());
-        Map<String, Object> tests = one("SELECT COUNT(*) AS totalPracticeTests FROM dbo.AI_QUESTION", Map.of());
-        Map<String, Object> reviews = one("SELECT COUNT(*) AS pendingReviews FROM dbo.REPORT WHERE status IN ('Pending', 'Edited')", Map.of());
+        Map<String, Object> tests = one("SELECT COUNT(*) AS \"totalPracticeTests\" FROM AI_QUESTION", Map.of());
+        Map<String, Object> reviews = one("SELECT COUNT(*) AS \"pendingReviews\" FROM REPORT WHERE status IN ('Pending', 'Edited')", Map.of());
 
         List<Map<String, Object>> planDistribution = jdbc.queryForList("""
             WITH latest_subscription AS (
               SELECT us.user_id, sp.plan_name,
                      ROW_NUMBER() OVER (PARTITION BY us.user_id ORDER BY us.end_date DESC, us.subscription_id DESC) AS rn
-              FROM dbo.USER_SUBSCRIPTION us
-              JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+              FROM USER_SUBSCRIPTION us
+              JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+              WHERE us.status = 'Active' AND us.start_date <= CAST(LOCALTIMESTAMP AS DATE)
+                AND (us.end_date IS NULL OR us.end_date >= CAST(LOCALTIMESTAMP AS DATE))
             )
-            SELECT COALESCE(ls.plan_name, 'Basic') AS [plan], COUNT(*) AS total
-            FROM dbo.[USER] u
+            SELECT COALESCE(ls.plan_name, 'Basic') AS \"plan\", COUNT(*) AS total
+            FROM \"user\" u
             LEFT JOIN latest_subscription ls ON ls.user_id = u.user_id AND ls.rn = 1
             GROUP BY COALESCE(ls.plan_name, 'Basic')
             """, Map.of()).stream().map(row -> {
@@ -69,58 +71,37 @@ public class AdminController {
         }).toList();
 
         List<Map<String, Object>> recentDocuments = jdbc.queryForList("""
-            SELECT TOP 5 d.title, u.full_name AS [user], CONVERT(NVARCHAR(19), d.uploaded_at, 120) AS [time], d.status
-            FROM dbo.DOCUMENT d
-            JOIN dbo.[USER] u ON u.user_id = d.user_id
-            ORDER BY d.document_id DESC
-            """, Map.of());
-        List<Map<String, Object>> recentConversations = jdbc.queryForList("""
-            SELECT TOP 8
-                   cs.session_id AS id,
-                   u.full_name AS name,
-                   UPPER(LEFT(REPLACE(u.full_name, ' ', ''), 2)) AS initials,
-                   '#ede9fe' AS color,
-                   '#5b21b6' AS textColor,
-                   COALESCE(NULLIF(last_msg.message_content, ''), cs.session_title) AS [text],
-                   CONVERT(NVARCHAR(19), COALESCE(last_msg.created_at, cs.updated_at, cs.created_at), 120) AS [time],
-                   CASE WHEN COALESCE(last_msg.created_at, cs.updated_at, cs.created_at) >= DATEADD(hour, -24, GETDATE())
-                        THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS active
-            FROM dbo.CHAT_SESSION cs
-            JOIN dbo.[USER] u ON u.user_id = cs.user_id
-            OUTER APPLY (
-                SELECT TOP 1 cm.message_content, cm.created_at
-                FROM dbo.CHAT_MESSAGE cm
-                WHERE cm.session_id = cs.session_id
-                ORDER BY cm.created_at DESC, cm.message_id DESC
-            ) last_msg
-            ORDER BY COALESCE(last_msg.created_at, cs.updated_at, cs.created_at) DESC, cs.session_id DESC
+            SELECT d.title, u.full_name AS \"user\", to_char(d.uploaded_at, 'YYYY-MM-DD HH24:MI:SS') AS \"time\", d.status
+            FROM DOCUMENT d
+            JOIN \"user\" u ON u.user_id = d.user_id
+            ORDER BY d.document_id DESC LIMIT 5
             """, Map.of());
         List<Map<String, Object>> uploadActivity = jdbc.queryForList("""
-            WITH days AS (
-                SELECT CAST(DATEADD(day, -29, CAST(GETDATE() AS date)) AS date) AS upload_date
+            WITH RECURSIVE days AS (
+                SELECT CAST((CURRENT_DATE - 29) AS date) AS upload_date
                 UNION ALL
-                SELECT DATEADD(day, 1, upload_date)
+                SELECT upload_date + 1
                 FROM days
-                WHERE upload_date < CAST(GETDATE() AS date)
+                WHERE upload_date < CAST(LOCALTIMESTAMP AS date)
             ),
             daily_uploads AS (
                 SELECT
                     CAST(uploaded_at AS date) AS upload_date,
                     COUNT(*) AS uploads,
-                    COALESCE(SUM(COALESCE(document_size, 0)), 0) AS totalBytes
-                FROM dbo.DOCUMENT
-                WHERE uploaded_at >= DATEADD(day, -29, CAST(GETDATE() AS date))
+                    COALESCE(SUM(CAST(COALESCE(document_size, 0) AS BIGINT)), 0) AS \"totalBytes\"
+                FROM DOCUMENT
+                WHERE uploaded_at >= (CURRENT_DATE - 29)
                 GROUP BY CAST(uploaded_at AS date)
             )
             SELECT
-                CONVERT(NVARCHAR(10), d.upload_date, 120) AS [date],
-                FORMAT(d.upload_date, 'dd/MM') AS [label],
+                to_char(d.upload_date, 'YYYY-MM-DD') AS \"date\",
+                to_char(d.upload_date, 'DD/MM') AS \"label\",
                 COALESCE(u.uploads, 0) AS uploads,
-                COALESCE(u.totalBytes, 0) AS totalBytes
+                COALESCE(u.\"totalBytes\", 0) AS \"totalBytes\"
             FROM days d
             LEFT JOIN daily_uploads u ON u.upload_date = d.upload_date
             ORDER BY d.upload_date
-            OPTION (MAXRECURSION 30)
+
             """, Map.of());
 
         Map<String, Object> stats = new LinkedHashMap<>();
@@ -133,7 +114,6 @@ public class AdminController {
                 "stats", stats,
                 "planDistribution", planDistribution,
                 "recentDocuments", recentDocuments,
-                "recentConversations", recentConversations,
                 "uploadActivity", uploadActivity
         );
     }
@@ -141,28 +121,28 @@ public class AdminController {
     @GetMapping("/conversations")
     public List<Map<String, Object>> conversations() {
         return jdbc.queryForList("""
-            SELECT TOP 200
+            SELECT
                    cs.session_id AS id,
                    cs.session_title AS title,
-                   cs.user_id AS userId,
-                   u.full_name AS userName,
-                   u.email AS userEmail,
-                   COUNT(cm.message_id) AS messageCount,
-                   COALESCE(MAX(cm.created_at), cs.updated_at, cs.created_at) AS updatedAt,
+                   cs.user_id AS \"userId\",
+                   u.full_name AS \"userName\",
+                   u.email AS \"userEmail\",
+                   COUNT(cm.message_id) AS \"messageCount\",
+                   COALESCE(MAX(cm.created_at), cs.updated_at, cs.created_at) AS \"updatedAt\",
                    COALESCE(NULLIF(last_msg.message_content, ''), cs.session_title) AS preview
-            FROM dbo.CHAT_SESSION cs
-            JOIN dbo.[USER] u ON u.user_id = cs.user_id
-            LEFT JOIN dbo.CHAT_MESSAGE cm ON cm.session_id = cs.session_id
-            OUTER APPLY (
-                SELECT TOP 1 message_content
-                FROM dbo.CHAT_MESSAGE
+            FROM CHAT_SESSION cs
+            JOIN \"user\" u ON u.user_id = cs.user_id
+            LEFT JOIN CHAT_MESSAGE cm ON cm.session_id = cs.session_id
+            LEFT JOIN LATERAL (
+                SELECT message_content
+                FROM CHAT_MESSAGE
                 WHERE session_id = cs.session_id
-                ORDER BY created_at DESC, message_id DESC
-            ) last_msg
+                ORDER BY created_at DESC, message_id DESC LIMIT 1
+            ) last_msg ON TRUE
             GROUP BY cs.session_id, cs.session_title, cs.user_id, u.full_name, u.email,
                      cs.updated_at, cs.created_at, last_msg.message_content
             ORDER BY COALESCE(MAX(cm.created_at), cs.updated_at, cs.created_at) DESC,
-                     cs.session_id DESC
+                     cs.session_id DESC LIMIT 200
             """, Map.of());
     }
 
@@ -171,24 +151,24 @@ public class AdminController {
         List<Map<String, Object>> sessions = jdbc.queryForList("""
             SELECT cs.session_id AS id,
                    cs.session_title AS title,
-                   cs.user_id AS userId,
-                   u.full_name AS userName,
-                   u.email AS userEmail,
-                   cs.created_at AS createdAt,
-                   cs.updated_at AS updatedAt
-            FROM dbo.CHAT_SESSION cs
-            JOIN dbo.[USER] u ON u.user_id = cs.user_id
+                   cs.user_id AS \"userId\",
+                   u.full_name AS \"userName\",
+                   u.email AS \"userEmail\",
+                   cs.created_at AS \"createdAt\",
+                   cs.updated_at AS \"updatedAt\"
+            FROM CHAT_SESSION cs
+            JOIN \"user\" u ON u.user_id = cs.user_id
             WHERE cs.session_id = :sessionId
             """, Map.of("sessionId", sessionId));
         if (sessions.isEmpty()) throw notFound("Conversation not found");
 
         List<Map<String, Object>> messages = jdbc.queryForList("""
             SELECT message_id AS id,
-                   session_type AS [role],
+                   session_type AS \"role\",
                    message_content AS content,
-                   created_at AS createdAt,
+                   created_at AS \"createdAt\",
                    sources_json AS sources
-            FROM dbo.CHAT_MESSAGE
+            FROM CHAT_MESSAGE
             WHERE session_id = :sessionId
             ORDER BY created_at, message_id
             """, Map.of("sessionId", sessionId));
@@ -207,20 +187,20 @@ public class AdminController {
             WITH latest_subscription AS (
               SELECT us.user_id, sp.plan_name,
                      ROW_NUMBER() OVER (PARTITION BY us.user_id ORDER BY us.end_date DESC, us.subscription_id DESC) AS rn
-              FROM dbo.USER_SUBSCRIPTION us
-              JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+              FROM USER_SUBSCRIPTION us
+              JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
             )
             SELECT u.user_id AS id, u.full_name AS name, u.email, r.role_name AS role,
-                   COALESCE(ls.plan_name, 'Basic') AS [plan],
-                   (SELECT COUNT(*) FROM dbo.USER_SUBJECT usj WHERE usj.user_id = u.user_id) AS folders,
-                   (SELECT COUNT(*) FROM dbo.TEST_ATTEMPT ta WHERE ta.user_id = u.user_id) AS tests,
+                   COALESCE(ls.plan_name, 'Basic') AS \"plan\",
+                   (SELECT COUNT(*) FROM USER_SUBJECT usj WHERE usj.user_id = u.user_id) AS folders,
+                   (SELECT COUNT(*) FROM TEST_ATTEMPT ta WHERE ta.user_id = u.user_id) AS tests,
                    CASE WHEN u.avatar_url IS NULL OR u.avatar_url = '' THEN 'initials' ELSE 'logo' END AS type,
                    UPPER(LEFT(REPLACE(u.full_name, ' ', ''), 2)) AS initials,
-                   '#DBEAFE' AS color, '#1D4ED8' AS textColor, 'Not set' AS location,
-                   COALESCE(CONVERT(NVARCHAR(19), u.last_login, 120), 'Never') AS lastLogin,
-                   'No activity yet.' AS latestAction, 'Just now' AS actionTime, u.status
-            FROM dbo.[USER] u
-            JOIN dbo.ROLE r ON r.role_id = u.role_id
+                   '#DBEAFE' AS color, '#1D4ED8' AS \"textColor\", 'Not set' AS location,
+                   COALESCE(to_char(u.last_login, 'YYYY-MM-DD HH24:MI:SS'), 'Never') AS \"lastLogin\",
+                   'No activity yet.' AS \"latestAction\", 'Just now' AS \"actionTime\", u.status
+            FROM \"user\" u
+            JOIN ROLE r ON r.role_id = u.role_id
             LEFT JOIN latest_subscription ls ON ls.user_id = u.user_id AND ls.rn = 1
             """ + where + " ORDER BY u.user_id DESC", params);
     }
@@ -230,13 +210,16 @@ public class AdminController {
         String name = required(body, "name");
         String email = required(body, "email").toLowerCase();
         String role = str(body, "role", "Student");
-        String plan = str(body, "plan", "Basic");
+        String plan = str(body, "plan", "");
+        if (plan.isBlank()) {
+            plan = jdbc.queryForObject("SELECT sp.plan_name FROM SIGNUP_PLAN cfg JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id=cfg.plan_id",
+                    Map.of(), String.class);
+        }
         ensureRole(role);
         ensurePlan(plan);
         Integer id = jdbc.queryForObject("""
-            INSERT INTO dbo.[USER] (role_id, full_name, email, password_hash, avatar_url, status, created_at, updated_at)
-            OUTPUT INSERTED.user_id
-            VALUES ((SELECT role_id FROM dbo.ROLE WHERE role_name = :role), :name, :email, 'admin-created-user', NULL, :status, GETDATE(), NULL)
+            INSERT INTO \"user\" (role_id, full_name, email, password_hash, avatar_url, status, created_at, updated_at)
+            VALUES ((SELECT role_id FROM ROLE WHERE role_name = :role), :name, :email, 'admin-created-user', NULL, :status, LOCALTIMESTAMP, NULL) RETURNING user_id
             """, params("role", role).addValue("name", name).addValue("email", email).addValue("status", str(body, "status", "Active")), Integer.class);
         upsertSubscription(id, plan);
         return ResponseEntity.status(HttpStatus.CREATED).body(userById(id));
@@ -249,12 +232,12 @@ public class AdminController {
         ensureRole(role);
         ensurePlan(plan);
         int rows = jdbc.update("""
-            UPDATE dbo.[USER]
-            SET role_id = (SELECT role_id FROM dbo.ROLE WHERE role_name = :role),
+            UPDATE \"user\"
+            SET role_id = (SELECT role_id FROM ROLE WHERE role_name = :role),
                 full_name = :name,
                 email = :email,
                 status = :status,
-                updated_at = GETDATE()
+                updated_at = LOCALTIMESTAMP
             WHERE user_id = :id
             """, params("id", id).addValue("role", role).addValue("name", required(body, "name")).addValue("email", required(body, "email")).addValue("status", str(body, "status", "Active")));
         if (rows == 0) throw notFound("User not found.");
@@ -266,57 +249,58 @@ public class AdminController {
     @Transactional
     public ResponseEntity<Void> deleteUser(@PathVariable Integer id) {
         MapSqlParameterSource p = new MapSqlParameterSource("id", id);
-        Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM dbo.[USER] WHERE user_id = :id", p, Integer.class);
+        Integer exists = jdbc.queryForObject("SELECT COUNT(*) FROM \"user\" WHERE user_id = :id", p, Integer.class);
         if (exists == null || exists == 0) throw notFound("User not found.");
 
         deleteByUser("""
-            DELETE FROM dbo.CHAT_MESSAGE
-            WHERE session_id IN (SELECT session_id FROM dbo.CHAT_SESSION WHERE user_id = :id)
+            DELETE FROM CHAT_MESSAGE
+            WHERE session_id IN (SELECT session_id FROM CHAT_SESSION WHERE user_id = :id)
             """, p);
         deleteByUser("""
-            DELETE FROM dbo.STUDY_ACTIVITY
+            DELETE FROM STUDY_ACTIVITY
             WHERE user_id = :id
-               OR session_id IN (SELECT session_id FROM dbo.CHAT_SESSION WHERE user_id = :id)
-               OR document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id)
-               OR summary_id IN (SELECT summary_id FROM dbo.AI_SUMMARY WHERE user_id = :id OR document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id))
+               OR session_id IN (SELECT session_id FROM CHAT_SESSION WHERE user_id = :id)
+               OR document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id)
+               OR summary_id IN (SELECT summary_id FROM AI_SUMMARY WHERE user_id = :id OR document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id))
             """, p);
-        deleteByUser("DELETE FROM dbo.CHAT_SESSION WHERE user_id = :id OR document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id)", p);
+        deleteByUser("DELETE FROM CHAT_SESSION WHERE user_id = :id OR document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id)", p);
 
         deleteByUser("""
-            DELETE FROM dbo.USER_ANSWER
-            WHERE attempt_id IN (SELECT attempt_id FROM dbo.TEST_ATTEMPT WHERE user_id = :id)
+            DELETE FROM USER_ANSWER
+            WHERE attempt_id IN (SELECT attempt_id FROM TEST_ATTEMPT WHERE user_id = :id)
             """, p);
         deleteByUser("""
-            DELETE FROM dbo.TEST_RESULT
-            WHERE attempt_id IN (SELECT attempt_id FROM dbo.TEST_ATTEMPT WHERE user_id = :id)
+            DELETE FROM TEST_RESULT
+            WHERE attempt_id IN (SELECT attempt_id FROM TEST_ATTEMPT WHERE user_id = :id)
             """, p);
-        deleteByUser("DELETE FROM dbo.TEST_ATTEMPT WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM TEST_ATTEMPT WHERE user_id = :id", p);
 
         deleteByUser("""
-            DELETE FROM dbo.QUIZ_TEST
-            WHERE question_id IN (SELECT question_id FROM dbo.AI_QUESTION WHERE document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id))
+            DELETE FROM QUIZ_TEST
+            WHERE question_id IN (SELECT question_id FROM AI_QUESTION WHERE document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id))
             """, p);
-        deleteByUser("DELETE FROM dbo.AI_QUESTION WHERE document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id)", p);
-        deleteByUser("IF OBJECT_ID('dbo.AI_SUGGESTION', 'U') IS NOT NULL DELETE FROM dbo.AI_SUGGESTION WHERE document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id)", p);
-        deleteByUser("DELETE FROM dbo.COMMENT WHERE user_id = :id OR document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id)", p);
-        deleteByUser("DELETE FROM dbo.REPORT WHERE user_id = :id OR document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id)", p);
-        deleteByUser("DELETE FROM dbo.DOCUMENT_SHARE WHERE user_id = :id OR document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id)", p);
-        deleteByUser("DELETE FROM dbo.AI_SUMMARY WHERE user_id = :id OR document_id IN (SELECT document_id FROM dbo.DOCUMENT WHERE user_id = :id)", p);
-        deleteByUser("DELETE FROM dbo.DOCUMENT WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM AI_QUESTION WHERE document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id)", p);
+        deleteByUser("DELETE FROM AI_SUGGESTION WHERE document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id)", p);
+        deleteByUser("DELETE FROM COMMENT WHERE user_id = :id OR document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id)", p);
+        deleteByUser("DELETE FROM REPORT WHERE user_id = :id OR document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id)", p);
+        deleteByUser("DELETE FROM DOCUMENT_SHARE WHERE user_id = :id OR document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id)", p);
+        deleteByUser("DELETE FROM AI_SUMMARY WHERE user_id = :id OR document_id IN (SELECT document_id FROM DOCUMENT WHERE user_id = :id)", p);
+        deleteByUser("DELETE FROM DOCUMENT WHERE user_id = :id", p);
 
         deleteByUser("""
-            DELETE FROM dbo.PAYMENT_HISTORY
-            WHERE subscription_id IN (SELECT subscription_id FROM dbo.USER_SUBSCRIPTION WHERE user_id = :id)
+            DELETE FROM PAYMENT_HISTORY
+            WHERE subscription_id IN (SELECT subscription_id FROM USER_SUBSCRIPTION WHERE user_id = :id)
             """, p);
-        deleteByUser("DELETE FROM dbo.USER_SUBSCRIPTION WHERE user_id = :id", p);
-        deleteByUser("DELETE FROM dbo.PAYMENT WHERE user_id = :id", p);
-        deleteByUser("DELETE FROM dbo.USER_ANNOUNCEMENT WHERE user_id = :id OR announcement_id IN (SELECT announcement_id FROM dbo.ANNOUNCEMENT WHERE user_id = :id)", p);
-        deleteByUser("DELETE FROM dbo.ANNOUNCEMENT WHERE user_id = :id", p);
-        deleteByUser("DELETE FROM dbo.USER_SUBJECT WHERE user_id = :id", p);
-        deleteByUser("DELETE FROM dbo.STUDY_STREAK WHERE user_id = :id", p);
-        deleteByUser("DELETE FROM dbo.TOKEN WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM USER_SUBSCRIPTION WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM PAYMENT WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM USER_ANNOUNCEMENT WHERE user_id = :id OR announcement_id IN (SELECT announcement_id FROM ANNOUNCEMENT WHERE user_id = :id)", p);
+        deleteByUser("DELETE FROM ANNOUNCEMENT WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM USER_SUBJECT WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM STUDY_STREAK WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM login_session WHERE user_id = :id", p);
+        deleteByUser("DELETE FROM verify WHERE user_id = :id", p);
 
-        jdbc.update("DELETE FROM dbo.[USER] WHERE user_id = :id", p);
+        jdbc.update("DELETE FROM \"user\" WHERE user_id = :id", p);
         return ResponseEntity.noContent().build();
     }
 
@@ -326,15 +310,15 @@ public class AdminController {
     public List<Map<String, Object>> majors() {
         return jdbc.queryForList("""
             SELECT m.major_id AS id, m.major_name AS name, m.description,
-                   CONVERT(NVARCHAR(19), m.created_at, 120) AS createdAt,
-                   CONVERT(NVARCHAR(19), m.updated_at, 120) AS updatedAt,
+                   to_char(m.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\",
+                   to_char(m.updated_at, 'YYYY-MM-DD HH24:MI:SS') AS \"updatedAt\",
                    COUNT(DISTINCT s.semester_id) AS semesters,
                    COUNT(DISTINCT sub.subject_id) AS subjects,
                    COUNT(DISTINCT d.document_id) AS docs
-            FROM dbo.MAJOR m
-            LEFT JOIN dbo.SEMESTER s ON s.major_id = m.major_id
-            LEFT JOIN (SELECT subject_id, semester_id FROM dbo.SUBJECT UNION SELECT subject_id, semester_id FROM dbo.SEMESTER_SUBJECT) sub ON sub.semester_id = s.semester_id
-            LEFT JOIN dbo.DOCUMENT d ON d.subject_id = sub.subject_id
+            FROM MAJOR m
+            LEFT JOIN SEMESTER s ON s.major_id = m.major_id
+            LEFT JOIN (SELECT subject_id, semester_id FROM SUBJECT UNION SELECT subject_id, semester_id FROM SEMESTER_SUBJECT) sub ON sub.semester_id = s.semester_id
+            LEFT JOIN DOCUMENT d ON d.subject_id = sub.subject_id
             GROUP BY m.major_id, m.major_name, m.description, m.created_at, m.updated_at
             ORDER BY m.major_id DESC
             """, Map.of());
@@ -343,7 +327,7 @@ public class AdminController {
     @PostMapping("/majors")
     public ResponseEntity<Map<String, Object>> createMajor(@RequestBody Map<String, Object> body) {
         Integer id = jdbc.queryForObject(
-            "INSERT INTO dbo.MAJOR (major_name, description, created_at) OUTPUT INSERTED.major_id VALUES (:name, :description, GETDATE())",
+            "INSERT INTO MAJOR (major_name, description, created_at) VALUES (:name, :description, LOCALTIMESTAMP) RETURNING major_id",
             params("name", required(body, "name")).addValue("description", str(body, "description", null)),
             Integer.class);
         return ResponseEntity.status(HttpStatus.CREATED).body(majorById(id));
@@ -352,7 +336,7 @@ public class AdminController {
     @PutMapping("/majors/{id}")
     public Map<String, Object> updateMajor(@PathVariable Integer id, @RequestBody Map<String, Object> body) {
         int rows = jdbc.update(
-            "UPDATE dbo.MAJOR SET major_name = :name, description = :description, updated_at = GETDATE() WHERE major_id = :id",
+            "UPDATE MAJOR SET major_name = :name, description = :description, updated_at = LOCALTIMESTAMP WHERE major_id = :id",
             params("id", id).addValue("name", required(body, "name")).addValue("description", str(body, "description", null)));
         if (rows == 0) throw notFound("Major not found.");
         return majorById(id);
@@ -361,62 +345,55 @@ public class AdminController {
     @Transactional
     @DeleteMapping("/majors/{id}")
     public ResponseEntity<Void> deleteMajor(@PathVariable Integer id) {
+        guardCurriculum("CURRICULUM WHERE major_id=:id", id);
         String sql = """
-            BEGIN TRAN;
-            BEGIN TRY
-                SELECT semester_id INTO #TempSem FROM dbo.SEMESTER WHERE major_id = :id;
-                SELECT subject_id  INTO #TempSub FROM dbo.SUBJECT  WHERE semester_id IN (SELECT semester_id FROM #TempSem);
-                SELECT document_id INTO #TempDoc FROM dbo.DOCUMENT WHERE subject_id  IN (SELECT subject_id  FROM #TempSub);
-                SELECT question_id INTO #TempQ   FROM dbo.AI_QUESTION WHERE document_id IN (SELECT document_id FROM #TempDoc);
-                SELECT quiz_id     INTO #TempQuiz FROM dbo.QUIZ_TEST    WHERE question_id IN (SELECT question_id FROM #TempQ);
+                CREATE TEMP TABLE TempSem AS SELECT semester_id FROM SEMESTER WHERE major_id = :id;
+                CREATE TEMP TABLE TempSub AS SELECT subject_id FROM SUBJECT  WHERE semester_id IN (SELECT semester_id FROM TempSem);
+                CREATE TEMP TABLE TempDoc AS SELECT document_id FROM DOCUMENT WHERE subject_id  IN (SELECT subject_id  FROM TempSub);
+                CREATE TEMP TABLE TempQ AS SELECT question_id   FROM AI_QUESTION WHERE document_id IN (SELECT document_id FROM TempDoc);
+                CREATE TEMP TABLE TempQuiz AS SELECT quiz_id FROM QUIZ_TEST    WHERE question_id IN (SELECT question_id FROM TempQ);
 
-                DELETE FROM dbo.USER_ANSWER    WHERE attempt_id IN (SELECT attempt_id FROM dbo.TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM #TempQuiz) OR question_id IN (SELECT question_id FROM #TempQ));
-                DELETE FROM dbo.TEST_RESULT    WHERE attempt_id IN (SELECT attempt_id FROM dbo.TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM #TempQuiz) OR question_id IN (SELECT question_id FROM #TempQ));
-                DELETE FROM dbo.TEST_ATTEMPT   WHERE test_id IN (SELECT quiz_id FROM #TempQuiz) OR question_id IN (SELECT question_id FROM #TempQ);
-                DELETE FROM dbo.ANSWER_OPTION  WHERE question_id IN (SELECT quiz_id FROM #TempQuiz);
-                DELETE FROM dbo.QUIZ_TEST      WHERE quiz_id IN (SELECT quiz_id FROM #TempQuiz);
-                DELETE FROM dbo.AI_QUESTION    WHERE question_id IN (SELECT question_id FROM #TempQ);
+                DELETE FROM USER_ANSWER    WHERE attempt_id IN (SELECT attempt_id FROM TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM TempQuiz) OR question_id IN (SELECT question_id FROM TempQ));
+                DELETE FROM TEST_RESULT    WHERE attempt_id IN (SELECT attempt_id FROM TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM TempQuiz) OR question_id IN (SELECT question_id FROM TempQ));
+                DELETE FROM TEST_ATTEMPT   WHERE test_id IN (SELECT quiz_id FROM TempQuiz) OR question_id IN (SELECT question_id FROM TempQ);
+                DELETE FROM ANSWER_OPTION  WHERE question_id IN (SELECT quiz_id FROM TempQuiz);
+                DELETE FROM QUIZ_TEST      WHERE quiz_id IN (SELECT quiz_id FROM TempQuiz);
+                DELETE FROM AI_QUESTION    WHERE question_id IN (SELECT question_id FROM TempQ);
 
-                DELETE FROM dbo.STUDY_ACTIVITY WHERE document_id IN (SELECT document_id FROM #TempDoc);
-                DELETE FROM dbo.COMMENT         WHERE document_id IN (SELECT document_id FROM #TempDoc);
-                DELETE FROM dbo.REPORT          WHERE document_id IN (SELECT document_id FROM #TempDoc);
-                DELETE FROM dbo.AI_SUMMARY      WHERE document_id IN (SELECT document_id FROM #TempDoc);
-                DELETE FROM dbo.AI_USAGE_LOG    WHERE document_id IN (SELECT document_id FROM #TempDoc);
-                DELETE FROM dbo.DOCUMENT_SHARE  WHERE document_id IN (SELECT document_id FROM #TempDoc);
-                DELETE FROM dbo.CHAT_MESSAGE    WHERE session_id IN (SELECT session_id FROM dbo.CHAT_SESSION WHERE document_id IN (SELECT document_id FROM #TempDoc));
-                DELETE FROM dbo.CHAT_SESSION    WHERE document_id IN (SELECT document_id FROM #TempDoc);
+                DELETE FROM STUDY_ACTIVITY WHERE document_id IN (SELECT document_id FROM TempDoc);
+                DELETE FROM COMMENT         WHERE document_id IN (SELECT document_id FROM TempDoc);
+                DELETE FROM REPORT          WHERE document_id IN (SELECT document_id FROM TempDoc);
+                DELETE FROM AI_SUMMARY      WHERE document_id IN (SELECT document_id FROM TempDoc);
+                DELETE FROM AI_USAGE_LOG    WHERE document_id IN (SELECT document_id FROM TempDoc);
+                DELETE FROM DOCUMENT_SHARE  WHERE document_id IN (SELECT document_id FROM TempDoc);
+                DELETE FROM CHAT_MESSAGE    WHERE session_id IN (SELECT session_id FROM CHAT_SESSION WHERE document_id IN (SELECT document_id FROM TempDoc));
+                DELETE FROM CHAT_SESSION    WHERE document_id IN (SELECT document_id FROM TempDoc);
                 -- AI_SUGGESTION is not created by any migration yet; guard so the cascade
                 -- still runs on databases where the table is absent (SQL error 208).
-                IF OBJECT_ID('dbo.AI_SUGGESTION', 'U') IS NOT NULL
-                    DELETE FROM dbo.AI_SUGGESTION WHERE document_id IN (SELECT document_id FROM #TempDoc) OR subject_id IN (SELECT subject_id FROM #TempSub) OR semester_id IN (SELECT semester_id FROM #TempSem);
+                DELETE FROM AI_SUGGESTION WHERE document_id IN (SELECT document_id FROM TempDoc) OR subject_id IN (SELECT subject_id FROM TempSub) OR semester_id IN (SELECT semester_id FROM TempSem);
 
-                DELETE FROM dbo.DOCUMENT        WHERE document_id IN (SELECT document_id FROM #TempDoc);
-                DELETE FROM dbo.USER_SUBJECT    WHERE subject_id IN (SELECT subject_id FROM #TempSub);
+                DELETE FROM DOCUMENT        WHERE document_id IN (SELECT document_id FROM TempDoc);
+                DELETE FROM USER_SUBJECT    WHERE subject_id IN (SELECT subject_id FROM TempSub);
                 -- Shared-subject links: drop every row pointing at a semester or a subject
                 -- that is about to go, including links owned by other majors.
-                DELETE FROM dbo.SEMESTER_SUBJECT WHERE semester_id IN (SELECT semester_id FROM #TempSem)
-                                                    OR subject_id  IN (SELECT subject_id  FROM #TempSub);
-                DELETE FROM dbo.SUBJECT_REPORT  WHERE major_id = :id OR semester_id IN (SELECT semester_id FROM #TempSem);
-                DELETE FROM dbo.SUBJECT         WHERE subject_id IN (SELECT subject_id FROM #TempSub);
-                DELETE FROM dbo.SEMESTER        WHERE semester_id IN (SELECT semester_id FROM #TempSem);
+                DELETE FROM SEMESTER_SUBJECT WHERE semester_id IN (SELECT semester_id FROM TempSem)
+                                                    OR subject_id  IN (SELECT subject_id  FROM TempSub);
+                DELETE FROM SUBJECT_REPORT  WHERE major_id = :id OR semester_id IN (SELECT semester_id FROM TempSem);
+                DELETE FROM SUBJECT         WHERE subject_id IN (SELECT subject_id FROM TempSub);
+                DELETE FROM SEMESTER        WHERE semester_id IN (SELECT semester_id FROM TempSem);
                 -- Students who picked this major keep their account; onboarding asks again.
-                UPDATE dbo.[USER] SET major_id = NULL WHERE major_id = :id;
-                DELETE FROM dbo.MAJOR           WHERE major_id = :id;
+                UPDATE \"user\" SET major_id = NULL WHERE major_id = :id;
+                DELETE FROM MAJOR           WHERE major_id = :id;
 
-                DROP TABLE #TempSem; DROP TABLE #TempSub; DROP TABLE #TempDoc; DROP TABLE #TempQ; DROP TABLE #TempQuiz;
-                COMMIT TRAN;
-            END TRY
-            BEGIN CATCH
-                IF @@TRANCOUNT > 0 ROLLBACK TRAN;
-                THROW;
-            END CATCH
+                DROP TABLE TempSem; DROP TABLE TempSub; DROP TABLE TempDoc; DROP TABLE TempQ; DROP TABLE TempQuiz;
+
             """;
         // jdbc.update returns the row count of the FIRST statement in the batch
-        // (SELECT ... INTO #TempSem), which is 0 for a major that has no semesters.
+        // (CREATE TEMP TABLE TempSem AS SELECT ...), which is 0 for a major that has no semesters.
         // Deriving 404 from it wrongly rolled back the delete of every empty major,
         // so check existence up front instead.
         Integer found = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM dbo.MAJOR WHERE major_id = :id", Map.of("id", id), Integer.class);
+                "SELECT COUNT(*) FROM MAJOR WHERE major_id = :id", Map.of("id", id), Integer.class);
         if (found == null || found == 0) throw notFound("Major not found.");
         jdbc.update(sql, Map.of("id", id));
         return ResponseEntity.noContent().build();
@@ -426,13 +403,13 @@ public class AdminController {
     public List<Map<String, Object>> semestersByMajor(@PathVariable Integer id) {
         return jdbc.queryForList("""
             SELECT s.semester_id AS id, s.semester_name AS name,
-                   CONVERT(NVARCHAR(19), s.created_at, 120) AS createdAt,
-                   CONVERT(NVARCHAR(19), s.updated_at, 120) AS updatedAt,
+                   to_char(s.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\",
+                   to_char(s.updated_at, 'YYYY-MM-DD HH24:MI:SS') AS \"updatedAt\",
                    COUNT(DISTINCT sub.subject_id) AS subjects,
                    COUNT(DISTINCT d.document_id) AS docs
-            FROM dbo.SEMESTER s
-            LEFT JOIN (SELECT subject_id, semester_id FROM dbo.SUBJECT UNION SELECT subject_id, semester_id FROM dbo.SEMESTER_SUBJECT) sub ON sub.semester_id = s.semester_id
-            LEFT JOIN dbo.DOCUMENT d ON d.subject_id = sub.subject_id
+            FROM SEMESTER s
+            LEFT JOIN (SELECT subject_id, semester_id FROM SUBJECT UNION SELECT subject_id, semester_id FROM SEMESTER_SUBJECT) sub ON sub.semester_id = s.semester_id
+            LEFT JOIN DOCUMENT d ON d.subject_id = sub.subject_id
             WHERE s.major_id = :majorId
             GROUP BY s.semester_id, s.semester_name, s.created_at, s.updated_at
             ORDER BY s.semester_id
@@ -444,46 +421,49 @@ public class AdminController {
     @GetMapping("/library/semesters")
     public List<Map<String, Object>> semesters() {
         return jdbc.queryForList("""
-            SELECT s.semester_id AS id, s.semester_name AS name,
-                   CONVERT(NVARCHAR(19), s.created_at, 120) AS createdAt,
-                   CONVERT(NVARCHAR(19), s.updated_at, 120) AS updatedAt,
+            SELECT s.semester_id AS id, s.semester_name AS name, m.major_name AS \"majorName\",
+                   to_char(s.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\",
+                   to_char(s.updated_at, 'YYYY-MM-DD HH24:MI:SS') AS \"updatedAt\",
                    CONCAT(CAST(COALESCE(SUM(CAST(d.document_size AS DECIMAL(18,2))) / 1048576, 0) AS DECIMAL(10,1)), ' MB') AS storage,
                    COUNT(DISTINCT sub.subject_id) AS courses, COUNT(DISTINCT d.document_id) AS docs
-            FROM dbo.SEMESTER s
-            LEFT JOIN (SELECT subject_id, semester_id FROM dbo.SUBJECT UNION SELECT subject_id, semester_id FROM dbo.SEMESTER_SUBJECT) sub ON sub.semester_id = s.semester_id
-            LEFT JOIN dbo.DOCUMENT d ON d.subject_id = sub.subject_id
-            GROUP BY s.semester_id, s.semester_name, s.created_at, s.updated_at
+            FROM SEMESTER s
+            LEFT JOIN MAJOR m ON m.major_id = s.major_id
+            LEFT JOIN (SELECT subject_id, semester_id FROM SUBJECT UNION SELECT subject_id, semester_id FROM SEMESTER_SUBJECT) sub ON sub.semester_id = s.semester_id
+            LEFT JOIN DOCUMENT d ON d.subject_id = sub.subject_id
+            GROUP BY s.semester_id, s.semester_name, s.created_at, s.updated_at, m.major_name
             ORDER BY s.semester_id DESC
             """, Map.of());
     }
 
     @PostMapping("/library/semesters")
     public ResponseEntity<Map<String, Object>> createSemester(@RequestBody Map<String, Object> body) {
-        Integer id = jdbc.queryForObject("INSERT INTO dbo.SEMESTER (semester_name, major_id, created_at, updated_at) OUTPUT INSERTED.semester_id VALUES (:name, :majorId, GETDATE(), NULL)", params("name", required(body, "name")).addValue("majorId", body.get("majorId") instanceof Number n ? n.intValue() : null), Integer.class);
+        Integer id = jdbc.queryForObject("INSERT INTO SEMESTER (semester_name, major_id, created_at, updated_at) VALUES (:name, :majorId, LOCALTIMESTAMP, NULL) RETURNING semester_id", params("name", required(body, "name")).addValue("majorId", body.get("majorId") instanceof Number n ? n.intValue() : null), Integer.class);
         return ResponseEntity.status(HttpStatus.CREATED).body(semesterById(id));
     }
 
     @PutMapping("/library/semesters/{id}")
     public Map<String, Object> updateSemester(@PathVariable Integer id, @RequestBody Map<String, Object> body) {
-        int rows = jdbc.update("UPDATE dbo.SEMESTER SET semester_name = :name, updated_at = GETDATE() WHERE semester_id = :id", params("id", id).addValue("name", required(body, "name")));
+        guardCurriculum("CURRICULUM_SUBJECT WHERE semester_id=:id", id);
+        guardCurriculum("STUDY_ADJUSTMENT WHERE semester_id=:id", id);
+        int rows = jdbc.update("UPDATE SEMESTER SET semester_name = :name, updated_at = LOCALTIMESTAMP WHERE semester_id = :id", params("id", id).addValue("name", required(body, "name")));
         if (rows == 0) throw notFound("Semester not found.");
         return semesterById(id);
     }
 
     @DeleteMapping("/library/semesters/{id}")
     public ResponseEntity<Void> deleteSemester(@PathVariable Integer id) {
+        guardCurriculum("CURRICULUM_SUBJECT cs JOIN SUBJECT s ON s.subject_id=cs.subject_id WHERE cs.semester_id=:id OR s.semester_id=:id", id);
+        guardCurriculum("STUDY_ADJUSTMENT a LEFT JOIN SUBJECT s ON s.subject_id=a.replacement_id WHERE a.semester_id=:id OR s.semester_id=:id", id);
         // Bước 1: Chuyển "nhà" cho các subject dùng chung (có link phụ sang semester khác)
         String transferSql = """
-            UPDATE sub
-            SET sub.semester_id = (
-                SELECT TOP 1 ss2.semester_id
-                FROM dbo.SEMESTER_SUBJECT ss2
-                WHERE ss2.subject_id = sub.subject_id AND ss2.semester_id != :id
+            UPDATE SUBJECT sub SET semester_id = (
+                SELECT ss2.semester_id
+                FROM SEMESTER_SUBJECT ss2
+                WHERE ss2.subject_id = sub.subject_id AND ss2.semester_id != :id LIMIT 1
             )
-            FROM dbo.SUBJECT sub
             WHERE sub.semester_id = :id
               AND EXISTS (
-                  SELECT 1 FROM dbo.SEMESTER_SUBJECT ss
+                  SELECT 1 FROM SEMESTER_SUBJECT ss
                   WHERE ss.subject_id = sub.subject_id AND ss.semester_id != :id
               )
             """;
@@ -491,68 +471,60 @@ public class AdminController {
 
         // Xóa link phụ của các subject vừa được chuyển "nhà"
         jdbc.update("""
-            DELETE FROM dbo.SEMESTER_SUBJECT
+            DELETE FROM SEMESTER_SUBJECT
             WHERE semester_id = :id
               AND subject_id IN (
-                  SELECT subject_id FROM dbo.SUBJECT WHERE semester_id != :id
+                  SELECT subject_id FROM SUBJECT WHERE semester_id != :id
               )
             """, Map.of("id", id));
 
         // Bước 2: Xóa toàn bộ link phụ còn lại
-        jdbc.update("DELETE FROM dbo.SEMESTER_SUBJECT WHERE semester_id = :id", Map.of("id", id));
+        jdbc.update("DELETE FROM SEMESTER_SUBJECT WHERE semester_id = :id", Map.of("id", id));
 
         // Bước 3: Cascade delete các subject chỉ còn "nhà" ở semester này
         String cascadeSql = """
-            BEGIN TRAN
-            BEGIN TRY
-                SELECT s.subject_id INTO #TempSubjects
-                FROM dbo.SUBJECT s
+                CREATE TEMP TABLE TempSubjects AS SELECT s.subject_id
+                FROM SUBJECT s
                 WHERE s.semester_id = :id
                   AND NOT EXISTS (
-                      SELECT 1 FROM dbo.SEMESTER_SUBJECT ss WHERE ss.subject_id = s.subject_id
+                      SELECT 1 FROM SEMESTER_SUBJECT ss WHERE ss.subject_id = s.subject_id
                   );
 
-                SELECT document_id INTO #TempDocs FROM dbo.DOCUMENT WHERE subject_id IN (SELECT subject_id FROM #TempSubjects);
-                SELECT question_id INTO #TempQuestions FROM dbo.AI_QUESTION WHERE document_id IN (SELECT document_id FROM #TempDocs);
-                SELECT quiz_id INTO #TempQuizzes FROM dbo.QUIZ_TEST WHERE question_id IN (SELECT question_id FROM #TempQuestions);
+                CREATE TEMP TABLE TempDocs AS SELECT document_id FROM DOCUMENT WHERE subject_id IN (SELECT subject_id FROM TempSubjects);
+                CREATE TEMP TABLE TempQuestions AS SELECT question_id FROM AI_QUESTION WHERE document_id IN (SELECT document_id FROM TempDocs);
+                CREATE TEMP TABLE TempQuizzes AS SELECT quiz_id FROM QUIZ_TEST WHERE question_id IN (SELECT question_id FROM TempQuestions);
 
-                DELETE FROM dbo.USER_ANSWER WHERE attempt_id IN (SELECT attempt_id FROM dbo.TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM #TempQuizzes) OR question_id IN (SELECT question_id FROM #TempQuestions));
-                DELETE FROM dbo.TEST_RESULT WHERE attempt_id IN (SELECT attempt_id FROM dbo.TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM #TempQuizzes) OR question_id IN (SELECT question_id FROM #TempQuestions));
-                DELETE FROM dbo.TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM #TempQuizzes) OR question_id IN (SELECT question_id FROM #TempQuestions);
-                DELETE FROM dbo.ANSWER_OPTION WHERE question_id IN (SELECT quiz_id FROM #TempQuizzes);
-                DELETE FROM dbo.QUIZ_TEST WHERE quiz_id IN (SELECT quiz_id FROM #TempQuizzes);
-                DELETE FROM dbo.AI_QUESTION WHERE question_id IN (SELECT question_id FROM #TempQuestions);
+                DELETE FROM USER_ANSWER WHERE attempt_id IN (SELECT attempt_id FROM TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM TempQuizzes) OR question_id IN (SELECT question_id FROM TempQuestions));
+                DELETE FROM TEST_RESULT WHERE attempt_id IN (SELECT attempt_id FROM TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM TempQuizzes) OR question_id IN (SELECT question_id FROM TempQuestions));
+                DELETE FROM TEST_ATTEMPT WHERE test_id IN (SELECT quiz_id FROM TempQuizzes) OR question_id IN (SELECT question_id FROM TempQuestions);
+                DELETE FROM ANSWER_OPTION WHERE question_id IN (SELECT quiz_id FROM TempQuizzes);
+                DELETE FROM QUIZ_TEST WHERE quiz_id IN (SELECT quiz_id FROM TempQuizzes);
+                DELETE FROM AI_QUESTION WHERE question_id IN (SELECT question_id FROM TempQuestions);
 
-                DELETE FROM dbo.STUDY_ACTIVITY WHERE document_id IN (SELECT document_id FROM #TempDocs);
-                DELETE FROM dbo.COMMENT WHERE document_id IN (SELECT document_id FROM #TempDocs);
-                DELETE FROM dbo.REPORT WHERE document_id IN (SELECT document_id FROM #TempDocs);
-                DELETE FROM dbo.AI_SUMMARY WHERE document_id IN (SELECT document_id FROM #TempDocs);
+                DELETE FROM STUDY_ACTIVITY WHERE document_id IN (SELECT document_id FROM TempDocs);
+                DELETE FROM COMMENT WHERE document_id IN (SELECT document_id FROM TempDocs);
+                DELETE FROM REPORT WHERE document_id IN (SELECT document_id FROM TempDocs);
+                DELETE FROM AI_SUMMARY WHERE document_id IN (SELECT document_id FROM TempDocs);
 
-                DELETE FROM dbo.CHAT_MESSAGE WHERE session_id IN (SELECT session_id FROM dbo.CHAT_SESSION WHERE document_id IN (SELECT document_id FROM #TempDocs));
-                DELETE FROM dbo.CHAT_SESSION WHERE document_id IN (SELECT document_id FROM #TempDocs);
+                DELETE FROM CHAT_MESSAGE WHERE session_id IN (SELECT session_id FROM CHAT_SESSION WHERE document_id IN (SELECT document_id FROM TempDocs));
+                DELETE FROM CHAT_SESSION WHERE document_id IN (SELECT document_id FROM TempDocs);
 
-                IF OBJECT_ID('dbo.AI_SUGGESTION', 'U') IS NOT NULL
-                    DELETE FROM dbo.AI_SUGGESTION WHERE document_id IN (SELECT document_id FROM #TempDocs) OR subject_id IN (SELECT subject_id FROM #TempSubjects) OR semester_id = :id;
+                DELETE FROM AI_SUGGESTION WHERE document_id IN (SELECT document_id FROM TempDocs) OR subject_id IN (SELECT subject_id FROM TempSubjects) OR semester_id = :id;
 
-                DELETE FROM dbo.DOCUMENT_SHARE WHERE document_id IN (SELECT document_id FROM #TempDocs);
-                DELETE FROM dbo.DOCUMENT WHERE subject_id IN (SELECT subject_id FROM #TempSubjects);
+                DELETE FROM DOCUMENT_SHARE WHERE document_id IN (SELECT document_id FROM TempDocs);
+                DELETE FROM DOCUMENT WHERE subject_id IN (SELECT subject_id FROM TempSubjects);
 
-                DELETE FROM dbo.USER_SUBJECT WHERE subject_id IN (SELECT subject_id FROM #TempSubjects);
-                DELETE FROM dbo.SUBJECT WHERE semester_id = :id;
+                DELETE FROM USER_SUBJECT WHERE subject_id IN (SELECT subject_id FROM TempSubjects);
+                DELETE FROM SUBJECT WHERE semester_id = :id;
 
-                DELETE FROM dbo.SEMESTER WHERE semester_id = :id;
+                DELETE FROM SEMESTER WHERE semester_id = :id;
 
-                DROP TABLE #TempSubjects;
-                DROP TABLE #TempDocs;
-                DROP TABLE #TempQuestions;
-                DROP TABLE #TempQuizzes;
+                DROP TABLE TempSubjects;
+                DROP TABLE TempDocs;
+                DROP TABLE TempQuestions;
+                DROP TABLE TempQuizzes;
 
-                COMMIT TRAN
-            END TRY
-            BEGIN CATCH
-                IF @@TRANCOUNT > 0 ROLLBACK TRAN
-                THROW
-            END CATCH
+
             """;
         jdbc.update(cascadeSql, Map.of("id", id));
         return ResponseEntity.noContent().build();
@@ -563,15 +535,15 @@ public class AdminController {
         return jdbc.queryForList("""
             SELECT sub.subject_id AS id, sub.subject_name AS name, COALESCE(NULLIF(sub.subject_code, ''), CONCAT('SUB-', sub.subject_id)) AS code,
                    COALESCE(sub.description, '') AS description, COUNT(d.document_id) AS docs,
-                   COALESCE(CONVERT(NVARCHAR(19), sub.updated_at, 120), CONVERT(NVARCHAR(19), sub.created_at, 120)) AS updated,
-                   'Active' AS status, 'book' AS icon, '#d1fae5' AS color, '#059669' AS iconColor,
-                   CASE WHEN sub.semester_id = :id THEN 'home' ELSE 'linked' END AS linkType
-            FROM dbo.SUBJECT sub
-            LEFT JOIN dbo.DOCUMENT d ON d.subject_id = sub.subject_id
+                   COALESCE(to_char(sub.updated_at, 'YYYY-MM-DD HH24:MI:SS'), to_char(sub.created_at, 'YYYY-MM-DD HH24:MI:SS')) AS updated,
+                   'Active' AS status, 'book' AS icon, '#d1fae5' AS color, '#059669' AS \"iconColor\",
+                   CASE WHEN sub.semester_id = :id THEN 'home' ELSE 'linked' END AS \"linkType\"
+            FROM SUBJECT sub
+            LEFT JOIN DOCUMENT d ON d.subject_id = sub.subject_id
             WHERE sub.subject_id IN (
-                SELECT subject_id FROM dbo.SUBJECT WHERE semester_id = :id
+                SELECT subject_id FROM SUBJECT WHERE semester_id = :id
                 UNION
-                SELECT subject_id FROM dbo.SEMESTER_SUBJECT WHERE semester_id = :id
+                SELECT subject_id FROM SEMESTER_SUBJECT WHERE semester_id = :id
             )
             GROUP BY sub.subject_id, sub.subject_name, sub.subject_code, sub.description, sub.created_at, sub.updated_at, sub.semester_id
             ORDER BY sub.subject_id DESC
@@ -581,55 +553,20 @@ public class AdminController {
     @PostMapping("/library/semesters/{id}/courses")
     public ResponseEntity<Map<String, Object>> createCourse(@PathVariable Integer id, @RequestBody Map<String, Object> body) {
         Integer courseId = jdbc.queryForObject("""
-            INSERT INTO dbo.SUBJECT (semester_id, subject_name, subject_code, description, created_at, updated_at)
-            OUTPUT INSERTED.subject_id
-            VALUES (:semesterId, :name, :code, :description, GETDATE(), NULL)
+            INSERT INTO SUBJECT (semester_id, subject_name, subject_code, description, created_at, updated_at)
+            VALUES (:semesterId, :name, :code, :description, LOCALTIMESTAMP, NULL) RETURNING subject_id
             """, params("semesterId", id).addValue("name", required(body, "name")).addValue("code", str(body, "code", "")).addValue("description", str(body, "description", "")), Integer.class);
         return ResponseEntity.status(HttpStatus.CREATED).body(courseById(courseId));
-    }
-
-    /** Tìm kiếm môn học để link — trả về tất cả subject (có thể lọc query ?q=...) */
-    @GetMapping("/library/subjects/search")
-    public List<Map<String, Object>> searchSubjects(@RequestParam(defaultValue = "") String q) {
-        String sql = """
-            SELECT sub.subject_id AS id, sub.subject_name AS name, COALESCE(NULLIF(sub.subject_code, ''), CONCAT('SUB-', sub.subject_id)) AS code,
-                   COALESCE(sub.description, '') AS description, s.semester_name AS semesterName
-            FROM dbo.SUBJECT sub
-            LEFT JOIN dbo.SEMESTER s ON s.semester_id = sub.semester_id
-            """;
-        if (q != null && !q.isBlank()) {
-            sql += " WHERE LOWER(sub.subject_name) LIKE LOWER(:q) OR LOWER(COALESCE(sub.subject_code, '')) LIKE LOWER(:q)";
-        }
-        sql += " ORDER BY sub.subject_name";
-        return jdbc.queryForList(sql, q != null && !q.isBlank() ? Map.of("q", "%" + q.trim() + "%") : Map.of());
-    }
-
-    /** Gán môn học có sẵn vào semester hiện tại (link phụ) */
-    @PostMapping("/library/semesters/{semesterId}/link-subject/{subjectId}")
-    public ResponseEntity<Map<String, Object>> linkSubject(@PathVariable Integer semesterId, @PathVariable Integer subjectId) {
-        jdbc.update("""
-            INSERT INTO dbo.SEMESTER_SUBJECT (semester_id, subject_id) VALUES (:semesterId, :subjectId)
-            """, Map.of("semesterId", semesterId, "subjectId", subjectId));
-        return ResponseEntity.ok(courseById(subjectId));
-    }
-
-    /** Gỡ link phụ — xóa môn khỏi semester hiện tại (giữ nguyên subject gốc) */
-    @DeleteMapping("/library/semesters/{semesterId}/link-subject/{subjectId}")
-    public ResponseEntity<Void> unlinkSubject(@PathVariable Integer semesterId, @PathVariable Integer subjectId) {
-        jdbc.update("""
-            DELETE FROM dbo.SEMESTER_SUBJECT WHERE semester_id = :semesterId AND subject_id = :subjectId
-            """, Map.of("semesterId", semesterId, "subjectId", subjectId));
-        return ResponseEntity.noContent().build();
     }
 
     @PutMapping("/library/courses/{id}")
     public Map<String, Object> updateCourse(@PathVariable Integer id, @RequestBody Map<String, Object> body) {
         int rows = jdbc.update("""
-            UPDATE dbo.SUBJECT
+            UPDATE SUBJECT
             SET subject_name = :name,
                 subject_code = :code,
                 description = :description,
-                updated_at = GETDATE()
+                updated_at = LOCALTIMESTAMP
             WHERE subject_id = :id
             """, params("id", id)
                 .addValue("name", required(body, "name"))
@@ -647,26 +584,33 @@ public class AdminController {
                 .toList();
     }
 
-    @Transactional
+    private void guardCurriculum(String source, int id) {
+        if (jdbc.queryForObject("SELECT COUNT(*) FROM " + source, Map.of("id",id),Integer.class)>0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"This record is used in a curriculum or student plan.");
+    }
+
     @DeleteMapping("/library/courses/{id}")
+    @Transactional
     public ResponseEntity<Void> deleteCourse(@PathVariable Integer id,
                                              @RequestParam(defaultValue = "false") boolean deleteDocuments) {
-        Integer docCount = jdbc.queryForObject("SELECT COUNT(*) FROM dbo.DOCUMENT WHERE subject_id = :id", Map.of("id", id), Integer.class);
+        guardCurriculum("CURRICULUM_SUBJECT WHERE subject_id=:id", id);
+        guardCurriculum("STUDY_ADJUSTMENT WHERE replacement_id=:id", id);
+        Integer docCount = jdbc.queryForObject("SELECT COUNT(*) FROM DOCUMENT WHERE subject_id = :id", Map.of("id", id), Integer.class);
         if (docCount != null && docCount > 0 && !deleteDocuments) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Course contains documents. Confirm deleting the course with its documents first.");
         }
 
         MapSqlParameterSource p = params("id", id);
         if (docCount != null && docCount > 0) {
-            deleteDocumentDependencies("SELECT document_id FROM dbo.DOCUMENT WHERE subject_id = :id", p);
-            jdbc.update("DELETE FROM dbo.DOCUMENT WHERE subject_id = :id", p);
+            deleteDocumentDependencies("SELECT document_id FROM DOCUMENT WHERE subject_id = :id", p);
+            jdbc.update("DELETE FROM DOCUMENT WHERE subject_id = :id", p);
         }
 
-        jdbc.update("DELETE FROM dbo.SEMESTER_SUBJECT WHERE subject_id = :id", p);
-        jdbc.update("DELETE FROM dbo.USER_SUBJECT WHERE subject_id = :id", p);
-        jdbc.update("IF OBJECT_ID('dbo.AI_SUGGESTION', 'U') IS NOT NULL DELETE FROM dbo.AI_SUGGESTION WHERE subject_id = :id", p);
+        jdbc.update("DELETE FROM SEMESTER_SUBJECT WHERE subject_id = :id", p);
+        jdbc.update("DELETE FROM USER_SUBJECT WHERE subject_id = :id", p);
+        jdbc.update("DELETE FROM AI_SUGGESTION WHERE subject_id = :id", p);
 
-        int rows = jdbc.update("DELETE FROM dbo.SUBJECT WHERE subject_id = :id", p);
+        int rows = jdbc.update("DELETE FROM SUBJECT WHERE subject_id = :id", p);
         if (rows == 0) throw notFound("Course not found.");
         return ResponseEntity.noContent().build();
     }
@@ -676,21 +620,24 @@ public class AdminController {
         return jdbc.queryForList(documentSql("ORDER BY d.document_id DESC"), Map.of()).stream().map(this::documentShape).toList();
     }
 
+    @Transactional
     @PutMapping("/document-management/{id}")
     public Map<String, Object> updateDocument(@PathVariable Integer id, @RequestBody Map<String, Object> body) {
-        String status = str(body, "status", "Pending");
+        String status = str(body, "status", "");
         String visibilityStatus = switch (status) {
             case "Approved" -> "PUBLIC";
             case "Rejected" -> "PRIVATE";
-            default -> "PENDING_REVIEW";
+            case "Pending" -> "PENDING_REVIEW";
+            case "" -> null;
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown review status");
         };
         int rows = jdbc.update("""
-            UPDATE dbo.DOCUMENT
+            UPDATE DOCUMENT
             SET title = :title,
                 subject_id = :subjectId,
                 document_type = :type,
-                visibility_status = :visibilityStatus,
-                updated_at = GETDATE()
+                visibility_status = COALESCE(:visibilityStatus, visibility_status),
+                updated_at = LOCALTIMESTAMP
             WHERE document_id = :id
             """, params("id", id)
                 .addValue("title", required(body, "title"))
@@ -698,30 +645,56 @@ public class AdminController {
                 .addValue("type", str(body, "type", "PDF"))
                 .addValue("visibilityStatus", visibilityStatus));
         if (rows == 0) throw notFound("Document not found.");
+        if ("Rejected".equals(status) || "Approved".equals(status)) {
+            recordDecision(id, status);
+        }
         return documentShape(one(documentSql("WHERE d.document_id = :id"), Map.of("id", id)));
     }
 
+    @Transactional
     @PutMapping("/document-management/{id}/status")
     public Map<String, Object> updateDocumentStatus(@PathVariable Integer id, @RequestBody Map<String, Object> body) {
-        String status = str(body, "status", "Pending");
+        String status = str(body, "status", "");
         String visibilityStatus = switch (status) {
             case "Approved" -> "PUBLIC";
             case "Rejected" -> "PRIVATE";
-            default -> "PENDING_REVIEW";
+            case "Pending" -> "PENDING_REVIEW";
+            case "" -> null;
+            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown review status");
         };
         int rows = jdbc.update(
-                "UPDATE dbo.DOCUMENT SET visibility_status = :visibilityStatus, updated_at = GETDATE() WHERE document_id = :id",
+                "UPDATE DOCUMENT SET visibility_status = COALESCE(:visibilityStatus, visibility_status), updated_at = LOCALTIMESTAMP WHERE document_id = :id",
                 params("id", id).addValue("visibilityStatus", visibilityStatus));
         if (rows == 0) throw notFound("Document not found.");
+        if ("Rejected".equals(status) || "Approved".equals(status)) {
+            recordDecision(id, status);
+        }
         return documentShape(one(documentSql("WHERE d.document_id = :id"), Map.of("id", id)));
+    }
+
+
+    private void recordDecision(Integer id, String status) {
+        String decision = "Rejected".equals(status) ? "ADMIN_REJECTED" : "ADMIN_APPROVED";
+        jdbc.update("""
+            INSERT INTO public_review_log(document_id, user_id, relevance_score, ai_reasoning, ai_summary,
+                                          review_status, reviewed_by, reviewed_at)
+            SELECT d.document_id, d.user_id, last_review.relevance_score, last_review.ai_reasoning,
+                   last_review.ai_summary, :decision, :admin, LOCALTIMESTAMP
+            FROM document d
+            LEFT JOIN LATERAL (
+                SELECT * FROM public_review_log WHERE document_id = d.document_id
+                ORDER BY created_at DESC, log_id DESC LIMIT 1
+            ) last_review ON TRUE
+            WHERE d.document_id = :id AND last_review.review_status IS DISTINCT FROM :decision
+            """, params("id", id).addValue("decision", decision).addValue("admin", currentUser.id()));
     }
 
     @Transactional
     @DeleteMapping("/document-management/{id}")
     public ResponseEntity<Void> deleteDocument(@PathVariable Integer id) {
         List<Map<String, Object>> documents = jdbc.queryForList("""
-            SELECT d.document_id AS id, d.user_id AS userId, d.title, d.document_name AS documentName
-            FROM dbo.DOCUMENT d
+            SELECT d.document_id AS id, d.user_id AS \"userId\", d.title, d.document_name AS \"documentName\"
+            FROM DOCUMENT d
             WHERE d.document_id = :id AND d.deleted_at IS NULL
             """, Map.of("id", id));
         if (documents.isEmpty()) return ResponseEntity.notFound().build();
@@ -730,23 +703,22 @@ public class AdminController {
         Integer userId = ((Number) document.get("userId")).intValue();
         String title = String.valueOf(document.get("title"));
         Integer announcementId = jdbc.queryForObject("""
-            INSERT INTO dbo.ANNOUNCEMENT (user_id, title, content, type, created_at)
-            OUTPUT INSERTED.announcement_id
-            VALUES (:userId, :title, :content, :type, GETDATE())
+            INSERT INTO ANNOUNCEMENT (user_id, title, content, type, created_at)
+            VALUES (:userId, :title, :content, :type, LOCALTIMESTAMP) RETURNING announcement_id
             """, params("userId", userId)
                 .addValue("title", "Document deleted")
                 .addValue("content", "Your document \"" + title + "\" was deleted by an administrator.")
                 .addValue("type", "document"), Integer.class);
         jdbc.update("""
-            INSERT INTO dbo.USER_ANNOUNCEMENT (user_id, announcement_id, is_read, read_at)
-            VALUES (:userId, :announcementId, 0, NULL)
+            INSERT INTO USER_ANNOUNCEMENT (user_id, announcement_id, is_read, read_at)
+            VALUES (:userId, :announcementId, FALSE, NULL)
             """, params("userId", userId).addValue("announcementId", announcementId));
 
         MapSqlParameterSource p = params("id", id)
                 .addValue("adminId", currentUser.id());
         int rows = jdbc.update("""
-            UPDATE dbo.DOCUMENT
-            SET deleted_at = GETDATE(),
+            UPDATE DOCUMENT
+            SET deleted_at = LOCALTIMESTAMP,
                 deleted_by_user_id = :adminId,
                 deleted_by_role = 'ADMIN'
             WHERE document_id = :id AND deleted_at IS NULL
@@ -761,32 +733,32 @@ public class AdminController {
         List<Map<String, Object>> members = jdbc.queryForList("""
             SELECT us.subscription_id AS id, u.full_name AS name, u.email, COALESCE(u.avatar_url, '') AS avatar,
                    UPPER(LEFT(REPLACE(u.full_name, ' ', ''), 2)) AS initials,
-                   '#dbeafe' AS avatarBg, '#1d4ed8' AS avatarColor, UPPER(sp.plan_name) AS [plan], us.status,
+                   '#dbeafe' AS \"avatarBg\", '#1d4ed8' AS \"avatarColor\", UPPER(sp.plan_name) AS \"plan\", us.status,
                     CASE WHEN pv.duration_month >= 12 THEN 'Yearly' ELSE 'Monthly' END AS billing,
-                   COALESCE(CONVERT(NVARCHAR(19), ph.payment_date, 120), CONVERT(NVARCHAR(10), us.start_date, 120)) AS paymentDate,
-                    COALESCE(ph.amount, pv.price) AS amount, pv.version_no AS versionNo, us.renewal_policy AS renewalPolicy
-            FROM dbo.USER_SUBSCRIPTION us
-            JOIN dbo.[USER] u ON u.user_id = us.user_id
-            JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
-            JOIN dbo.SUBSCRIPTION_PLAN_VERSION pv ON pv.version_id = us.version_id
-            OUTER APPLY (SELECT TOP 1 amount, payment_date FROM dbo.PAYMENT_HISTORY ph WHERE ph.subscription_id = us.subscription_id ORDER BY ph.payment_date DESC, ph.payment_id DESC) ph
+                   COALESCE(to_char(ph.payment_date, 'YYYY-MM-DD HH24:MI:SS'), to_char(us.start_date, 'YYYY-MM-DD')) AS \"paymentDate\",
+                    COALESCE(ph.amount, pv.price) AS amount, pv.version_no AS \"versionNo\", us.renewal_policy AS \"renewalPolicy\"
+            FROM USER_SUBSCRIPTION us
+            JOIN \"user\" u ON u.user_id = us.user_id
+            JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+            JOIN SUBSCRIPTION_PLAN_VERSION pv ON pv.version_id = us.version_id
+            LEFT JOIN LATERAL (SELECT amount, payment_date FROM PAYMENT_HISTORY ph WHERE ph.subscription_id = us.subscription_id ORDER BY ph.payment_date DESC, ph.payment_id DESC LIMIT 1) ph ON TRUE
             ORDER BY us.subscription_id DESC
             """, Map.of());
         List<Map<String, Object>> plans = jdbc.queryForList("""
-            SELECT UPPER(sp.plan_name) AS [plan], pv.price, pv.version_no AS versionNo,
+            SELECT UPPER(sp.plan_name) AS \"plan\", pv.price, pv.version_no AS \"versionNo\",
                    CASE WHEN pv.duration_month >= 12 THEN 'Yearly' ELSE 'Monthly' END AS billing,
-                   pv.max_storage AS maxStorage, pv.max_quiz_per_month AS maxQuiz,
+                   pv.max_storage AS \"maxStorage\", pv.max_quiz_per_month AS \"maxQuiz\",
                    COALESCE(pv.features_json, '[]') AS description
-            FROM dbo.SUBSCRIPTION_PLAN sp JOIN dbo.SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=sp.plan_id AND pv.is_active=1
+            FROM SUBSCRIPTION_PLAN sp JOIN SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=sp.plan_id AND pv.is_active = TRUE
             ORDER BY CASE UPPER(sp.plan_name) WHEN 'BASIC' THEN 1 ELSE 2 END,
                      pv.price ASC,
                      UPPER(sp.plan_name)
             """, Map.of());
         BigDecimal totalRevenue = jdbc.queryForObject("""
-            SELECT COALESCE(SUM(amount), 0) FROM dbo.PAYMENT_HISTORY WHERE payment_status = 'Success'
+            SELECT COALESCE(SUM(amount), 0) FROM PAYMENT_HISTORY WHERE payment_status = 'Success'
             """, Map.of(), BigDecimal.class);
         long active = members.stream().filter(m -> "Active".equals(m.get("status"))).count();
-        Long pending = jdbc.queryForObject("SELECT COUNT(*) FROM dbo.PAYMENT WHERE status = 'PENDING'", Map.of(), Long.class);
+        Long pending = jdbc.queryForObject("SELECT COUNT(*) FROM PAYMENT WHERE status = 'PENDING'", Map.of(), Long.class);
         return Map.of("members", members, "plans", plans, "stats", Map.of("totalRevenue", totalRevenue, "activeSubscriptions", active, "pendingInvoices", pending));
     }
 
@@ -804,11 +776,11 @@ public class AdminController {
                    u.full_name AS creator_name, '#DBEAFE' AS creator_color, '#1D4ED8' AS creator_text,
                    COUNT(DISTINCT ta.attempt_id) AS attempts, CAST(COALESCE(AVG(ta.score), 0) AS INT) AS avg,
                    'Published' AS status, 'AI Generated' AS created_type
-            FROM dbo.AI_QUESTION aq
-            JOIN dbo.DOCUMENT d ON d.document_id = aq.document_id
-            JOIN dbo.SUBJECT sub ON sub.subject_id = d.subject_id
-            JOIN dbo.[USER] u ON u.user_id = d.user_id
-            LEFT JOIN dbo.TEST_ATTEMPT ta ON ta.question_id = aq.question_id
+            FROM AI_QUESTION aq
+            JOIN DOCUMENT d ON d.document_id = aq.document_id
+            JOIN SUBJECT sub ON sub.subject_id = d.subject_id
+            JOIN \"user\" u ON u.user_id = d.user_id
+            LEFT JOIN TEST_ATTEMPT ta ON ta.question_id = aq.question_id
             GROUP BY aq.question_id, aq.title, aq.total_question, sub.subject_name, u.full_name
             ORDER BY aq.question_id DESC
             """, Map.of()).stream().map(this::practiceTestShape).toList();
@@ -820,14 +792,14 @@ public class AdminController {
             SELECT quiz_id AS id, question_content AS question, question_type AS type,
                    difficulty_level AS difficulty,
                    correct_answer AS answer
-            FROM dbo.QUIZ_TEST
+            FROM QUIZ_TEST
             WHERE question_id = :id
             ORDER BY quiz_id
             """, Map.of("id", id)).stream().map(row -> {
                 Map<String, Object> shaped = new LinkedHashMap<>(row);
                 shaped.put("options", jdbc.queryForList("""
-                    SELECT option_id AS id, option_content AS content, is_correct AS isCorrect
-                    FROM dbo.ANSWER_OPTION
+                    SELECT option_id AS id, option_content AS content, is_correct AS \"isCorrect\"
+                    FROM ANSWER_OPTION
                     WHERE question_id = :quizId
                     ORDER BY option_id
                     """, Map.of("quizId", row.get("id"))));
@@ -863,7 +835,7 @@ public class AdminController {
         }
 
         int updated = jdbc.update("""
-            UPDATE dbo.QUIZ_TEST
+            UPDATE QUIZ_TEST
             SET question_content = :question,
                 question_type = :type,
                 difficulty_level = :difficulty,
@@ -889,7 +861,7 @@ public class AdminController {
             Integer optionId = idValue instanceof Number number ? number.intValue() : null;
             boolean isCorrect = index == correctIndex;
             int optionUpdated = optionId == null ? 0 : jdbc.update("""
-                UPDATE dbo.ANSWER_OPTION
+                UPDATE ANSWER_OPTION
                 SET option_content = :content, is_correct = :isCorrect
                 WHERE option_id = :optionId AND question_id = :quizId
                 """, params("optionId", optionId)
@@ -898,7 +870,7 @@ public class AdminController {
                     .addValue("isCorrect", isCorrect));
             if (optionUpdated == 0) {
                 jdbc.update("""
-                    INSERT INTO dbo.ANSWER_OPTION (question_id, option_content, is_correct)
+                    INSERT INTO ANSWER_OPTION (question_id, option_content, is_correct)
                     VALUES (:quizId, :content, :isCorrect)
                     """, params("quizId", quizId)
                         .addValue("content", content)
@@ -914,8 +886,8 @@ public class AdminController {
 
     @DeleteMapping("/practice-tests/{id}")
     public ResponseEntity<Void> deletePracticeTest(@PathVariable Integer id) {
-        jdbc.update("DELETE FROM dbo.QUIZ_TEST WHERE question_id = :id", Map.of("id", id));
-        int rows = jdbc.update("DELETE FROM dbo.AI_QUESTION WHERE question_id = :id", Map.of("id", id));
+        jdbc.update("DELETE FROM QUIZ_TEST WHERE question_id = :id", Map.of("id", id));
+        int rows = jdbc.update("DELETE FROM AI_QUESTION WHERE question_id = :id", Map.of("id", id));
         if (rows == 0) throw notFound("Practice test not found.");
         return ResponseEntity.noContent().build();
     }
@@ -928,7 +900,7 @@ public class AdminController {
     @PutMapping("/practice-review-queue/{queueId}")
     public Map<String, Object> updateReview(@PathVariable String queueId, @RequestBody Map<String, Object> body) {
         int id = queueIdNumber(queueId);
-        int rows = jdbc.update("UPDATE dbo.REPORT SET reason = COALESCE(NULLIF(:question, ''), reason), description = COALESCE(NULLIF(:flagNote, ''), description), status = 'Edited' WHERE report_id = :id",
+        int rows = jdbc.update("UPDATE REPORT SET reason = COALESCE(NULLIF(:question, ''), reason), description = COALESCE(NULLIF(:flagNote, ''), description), status = 'Edited' WHERE report_id = :id",
                 params("id", id).addValue("question", str(body, "question", "")).addValue("flagNote", str(body, "flagNote", str(body, "question", ""))));
         if (rows == 0) throw notFound("Review queue item not found.");
         return reviewShape(one(reviewSql("WHERE r.report_id = :id"), Map.of("id", id)));
@@ -936,7 +908,7 @@ public class AdminController {
 
     @PutMapping("/practice-review-queue/{queueId}/resolve")
     public ResponseEntity<Void> resolveReview(@PathVariable String queueId, @RequestBody Map<String, Object> body) {
-        int rows = jdbc.update("UPDATE dbo.REPORT SET status = :status WHERE report_id = :id", params("id", queueIdNumber(queueId)).addValue("status", str(body, "status", "Approved")));
+        int rows = jdbc.update("UPDATE REPORT SET status = :status WHERE report_id = :id", params("id", queueIdNumber(queueId)).addValue("status", str(body, "status", "Approved")));
         if (rows == 0) throw notFound("Review queue item not found.");
         return ResponseEntity.noContent().build();
     }
@@ -951,76 +923,77 @@ public class AdminController {
         return """
             SELECT d.document_id AS id, d.title, d.document_type AS type,
                    CONCAT(CAST(CAST(d.document_size AS DECIMAL(18,2)) / 1048576 AS DECIMAL(10,1)), ' MB') AS size,
-                   CAST(d.document_size AS DECIMAL(18,2)) / 1048576 AS sizeMb,
-                   sub.subject_name AS course, sem.semester_name AS semester,
+                   CAST(d.document_size AS DECIMAL(18,2)) / 1048576 AS \"sizeMb\",
+                   sub.subject_name AS course, sem.semester_name AS semester, d.subject_id AS "subjectId",
+                   COALESCE(NULLIF(TRIM(sub.subject_code), ''), CONCAT('SUB-', d.subject_id)) AS "subjectCode",
                    u.full_name AS uploader_name,
                    UPPER(LEFT(REPLACE(u.full_name, ' ', ''), 2)) AS uploader_initials,
                    '#DBEAFE' AS uploader_color, '#1D4ED8' AS uploader_text,
-                   CONVERT(NVARCHAR(19), d.uploaded_at, 120) AS uploadedAt,
-                   d.visibility_status AS visibilityStatus,
+                   to_char(d.uploaded_at, 'YYYY-MM-DD HH24:MI:SS') AS \"uploadedAt\",
+                   d.visibility_status AS \"visibilityStatus\",
                    CASE d.visibility_status
                        WHEN 'PENDING_REVIEW' THEN 'Pending'
                        WHEN 'PUBLIC' THEN 'Approved'
-                       ELSE 'Rejected'
+                       WHEN 'PRIVATE' THEN CASE WHEN prl.review_status IN ('REJECTED','ADMIN_REJECTED') THEN 'Rejected' END
                    END AS status,
-                   d.document_name AS description, '' AS rejectReason,
-                   prl.relevance_score AS aiScore,
-                   prl.ai_reasoning AS aiReasoning,
-                   prl.review_status AS aiReviewStatus
-            FROM dbo.DOCUMENT d
-            JOIN dbo.SUBJECT sub ON sub.subject_id = d.subject_id
-            JOIN dbo.SEMESTER sem ON sem.semester_id = sub.semester_id
-            JOIN dbo.[USER] u ON u.user_id = d.user_id
+                   d.document_name AS description, '' AS \"rejectReason\",
+                   prl.relevance_score AS \"aiScore\",
+                   prl.ai_reasoning AS \"aiReasoning\",
+                   prl.review_status AS \"aiReviewStatus\"
+            FROM DOCUMENT d
+            JOIN SUBJECT sub ON sub.subject_id = d.subject_id
+            JOIN SEMESTER sem ON sem.semester_id = sub.semester_id
+            JOIN \"user\" u ON u.user_id = d.user_id
             LEFT JOIN (
                 SELECT document_id, relevance_score, ai_reasoning, review_status,
-                       ROW_NUMBER() OVER (PARTITION BY document_id ORDER BY created_at DESC) AS rn
-                FROM dbo.PUBLIC_REVIEW_LOG
+                       ROW_NUMBER() OVER (PARTITION BY document_id ORDER BY created_at DESC, log_id DESC) AS rn
+                FROM PUBLIC_REVIEW_LOG
             ) prl ON prl.document_id = d.document_id AND prl.rn = 1
             """ + baseWhere + suffix;
     }
 
     private void deleteDocumentDependencies(String documentIdSql, MapSqlParameterSource params) {
-        String questionIds = "SELECT question_id FROM dbo.AI_QUESTION WHERE document_id IN (" + documentIdSql + ")";
-        String quizIds = "SELECT quiz_id FROM dbo.QUIZ_TEST WHERE question_id IN (" + questionIds + ")";
+        String questionIds = "SELECT question_id FROM AI_QUESTION WHERE document_id IN (" + documentIdSql + ")";
+        String quizIds = "SELECT quiz_id FROM QUIZ_TEST WHERE question_id IN (" + questionIds + ")";
         String attemptIds = """
-            SELECT attempt_id FROM dbo.TEST_ATTEMPT
+            SELECT attempt_id FROM TEST_ATTEMPT
             WHERE test_id IN (%s)
                OR question_id IN (%s)
             """.formatted(quizIds, questionIds);
 
-        jdbc.update("DELETE FROM dbo.USER_ANSWER WHERE attempt_id IN (" + attemptIds + ")", params);
-        jdbc.update("DELETE FROM dbo.TEST_RESULT WHERE attempt_id IN (" + attemptIds + ")", params);
-        jdbc.update("DELETE FROM dbo.TEST_ATTEMPT WHERE attempt_id IN (" + attemptIds + ")", params);
-        jdbc.update("DELETE FROM dbo.ANSWER_OPTION WHERE question_id IN (" + quizIds + ")", params);
-        jdbc.update("DELETE FROM dbo.QUIZ_TEST WHERE question_id IN (" + questionIds + ")", params);
+        jdbc.update("DELETE FROM USER_ANSWER WHERE attempt_id IN (" + attemptIds + ")", params);
+        jdbc.update("DELETE FROM TEST_RESULT WHERE attempt_id IN (" + attemptIds + ")", params);
+        jdbc.update("DELETE FROM TEST_ATTEMPT WHERE attempt_id IN (" + attemptIds + ")", params);
+        jdbc.update("DELETE FROM ANSWER_OPTION WHERE question_id IN (" + quizIds + ")", params);
+        jdbc.update("DELETE FROM QUIZ_TEST WHERE question_id IN (" + questionIds + ")", params);
         jdbc.update("""
-            DELETE FROM dbo.STUDY_ACTIVITY
+            DELETE FROM STUDY_ACTIVITY
             WHERE document_id IN (%s)
-               OR summary_id IN (SELECT summary_id FROM dbo.AI_SUMMARY WHERE document_id IN (%s))
-               OR session_id IN (SELECT session_id FROM dbo.CHAT_SESSION WHERE document_id IN (%s))
+               OR summary_id IN (SELECT summary_id FROM AI_SUMMARY WHERE document_id IN (%s))
+               OR session_id IN (SELECT session_id FROM CHAT_SESSION WHERE document_id IN (%s))
                OR question_id IN (%s)
             """.formatted(documentIdSql, documentIdSql, documentIdSql, questionIds), params);
-        jdbc.update("DELETE FROM dbo.REPORT WHERE document_id IN (" + documentIdSql + ")", params);
-        jdbc.update("DELETE FROM dbo.COMMENT WHERE document_id IN (" + documentIdSql + ")", params);
-        jdbc.update("DELETE FROM dbo.CHAT_MESSAGE WHERE session_id IN (SELECT session_id FROM dbo.CHAT_SESSION WHERE document_id IN (" + documentIdSql + "))", params);
-        jdbc.update("DELETE FROM dbo.CHAT_SESSION WHERE document_id IN (" + documentIdSql + ")", params);
-        jdbc.update("IF OBJECT_ID('dbo.AI_SUGGESTION', 'U') IS NOT NULL DELETE FROM dbo.AI_SUGGESTION WHERE document_id IN (" + documentIdSql + ")", params);
-        jdbc.update("DELETE FROM dbo.AI_SUMMARY WHERE document_id IN (" + documentIdSql + ")", params);
-        jdbc.update("DELETE FROM dbo.AI_QUESTION WHERE question_id IN (" + questionIds + ")", params);
-        jdbc.update("DELETE FROM dbo.DOCUMENT_SHARE WHERE document_id IN (" + documentIdSql + ")", params);
+        jdbc.update("DELETE FROM REPORT WHERE document_id IN (" + documentIdSql + ")", params);
+        jdbc.update("DELETE FROM COMMENT WHERE document_id IN (" + documentIdSql + ")", params);
+        jdbc.update("DELETE FROM CHAT_MESSAGE WHERE session_id IN (SELECT session_id FROM CHAT_SESSION WHERE document_id IN (" + documentIdSql + "))", params);
+        jdbc.update("DELETE FROM CHAT_SESSION WHERE document_id IN (" + documentIdSql + ")", params);
+        jdbc.update("DELETE FROM AI_SUGGESTION WHERE document_id IN (" + documentIdSql + ")", params);
+        jdbc.update("DELETE FROM AI_SUMMARY WHERE document_id IN (" + documentIdSql + ")", params);
+        jdbc.update("DELETE FROM AI_QUESTION WHERE question_id IN (" + questionIds + ")", params);
+        jdbc.update("DELETE FROM DOCUMENT_SHARE WHERE document_id IN (" + documentIdSql + ")", params);
     }
 
     private String reviewSql(String suffix) {
         return """
             SELECT CONCAT('R-', r.report_id) AS id, UPPER(CONCAT(sub.subject_name, ' - ', d.title)) AS course,
-                   CONVERT(NVARCHAR(19), r.created_at, 120) AS time, r.reason AS flag, NULL AS flagScore,
-                   COALESCE(r.description, d.title) AS question, '' AS aiAnswer, '' AS currentAnswer,
-                   COALESCE(r.description, '') AS flagNote, u.email AS userReportStudent,
-                   COALESCE(r.description, '') AS userReportText, 'reported' AS type, r.status
-            FROM dbo.REPORT r
-            JOIN dbo.DOCUMENT d ON d.document_id = r.document_id
-            JOIN dbo.SUBJECT sub ON sub.subject_id = d.subject_id
-            JOIN dbo.[USER] u ON u.user_id = r.user_id
+                   to_char(r.created_at, 'YYYY-MM-DD HH24:MI:SS') AS time, r.reason AS flag, NULL AS \"flagScore\",
+                   COALESCE(r.description, d.title) AS question, '' AS \"aiAnswer\", '' AS \"currentAnswer\",
+                   COALESCE(r.description, '') AS \"flagNote\", u.email AS \"userReportStudent\",
+                   COALESCE(r.description, '') AS \"userReportText\", 'reported' AS type, r.status
+            FROM REPORT r
+            JOIN DOCUMENT d ON d.document_id = r.document_id
+            JOIN SUBJECT sub ON sub.subject_id = d.subject_id
+            JOIN \"user\" u ON u.user_id = r.user_id
             """ + suffix;
     }
 
@@ -1029,14 +1002,14 @@ public class AdminController {
             WITH latest_subscription AS (
               SELECT us.user_id, sp.plan_name,
                      ROW_NUMBER() OVER (PARTITION BY us.user_id ORDER BY us.end_date DESC, us.subscription_id DESC) AS rn
-              FROM dbo.USER_SUBSCRIPTION us JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+              FROM USER_SUBSCRIPTION us JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
             )
-            SELECT u.user_id AS id, u.full_name AS name, u.email, r.role_name AS role, COALESCE(ls.plan_name, 'Basic') AS [plan],
+            SELECT u.user_id AS id, u.full_name AS name, u.email, r.role_name AS role, COALESCE(ls.plan_name, 'Basic') AS \"plan\",
                    0 AS folders, 0 AS tests, CASE WHEN u.avatar_url IS NULL OR u.avatar_url = '' THEN 'initials' ELSE 'logo' END AS type,
-                   UPPER(LEFT(REPLACE(u.full_name, ' ', ''), 2)) AS initials, '#DBEAFE' AS color, '#1D4ED8' AS textColor,
-                   'Not set' AS location, COALESCE(CONVERT(NVARCHAR(19), u.last_login, 120), 'Never') AS lastLogin,
-                   'No activity yet.' AS latestAction, 'Just now' AS actionTime, u.status
-            FROM dbo.[USER] u JOIN dbo.ROLE r ON r.role_id = u.role_id
+                   UPPER(LEFT(REPLACE(u.full_name, ' ', ''), 2)) AS initials, '#DBEAFE' AS color, '#1D4ED8' AS \"textColor\",
+                   'Not set' AS location, COALESCE(to_char(u.last_login, 'YYYY-MM-DD HH24:MI:SS'), 'Never') AS \"lastLogin\",
+                   'No activity yet.' AS \"latestAction\", 'Just now' AS \"actionTime\", u.status
+            FROM \"user\" u JOIN ROLE r ON r.role_id = u.role_id
             LEFT JOIN latest_subscription ls ON ls.user_id = u.user_id AND ls.rn = 1
             WHERE u.user_id = :id
             """, Map.of("id", id));
@@ -1047,13 +1020,13 @@ public class AdminController {
     private Map<String, Object> semesterById(Integer id) {
         return one("""
             SELECT s.semester_id AS id, s.semester_name AS name,
-                   CONVERT(NVARCHAR(19), s.created_at, 120) AS createdAt,
-                   CONVERT(NVARCHAR(19), s.updated_at, 120) AS updatedAt,
+                   to_char(s.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\",
+                   to_char(s.updated_at, 'YYYY-MM-DD HH24:MI:SS') AS \"updatedAt\",
                    CONCAT(CAST(COALESCE(SUM(CAST(d.document_size AS DECIMAL(18,2))) / 1048576, 0) AS DECIMAL(10,1)), ' MB') AS storage,
                    COUNT(DISTINCT sub.subject_id) AS courses, COUNT(DISTINCT d.document_id) AS docs
-            FROM dbo.SEMESTER s
-            LEFT JOIN (SELECT subject_id, semester_id FROM dbo.SUBJECT UNION SELECT subject_id, semester_id FROM dbo.SEMESTER_SUBJECT) sub ON sub.semester_id = s.semester_id
-            LEFT JOIN dbo.DOCUMENT d ON d.subject_id = sub.subject_id
+            FROM SEMESTER s
+            LEFT JOIN (SELECT subject_id, semester_id FROM SUBJECT UNION SELECT subject_id, semester_id FROM SEMESTER_SUBJECT) sub ON sub.semester_id = s.semester_id
+            LEFT JOIN DOCUMENT d ON d.subject_id = sub.subject_id
             WHERE s.semester_id = :id
             GROUP BY s.semester_id, s.semester_name, s.created_at, s.updated_at
             """, Map.of("id", id));
@@ -1063,8 +1036,8 @@ public class AdminController {
         return one("""
             SELECT subject_id AS id, subject_name AS name, COALESCE(NULLIF(subject_code, ''), CONCAT('SUB-', subject_id)) AS code,
                    COALESCE(description, '') AS description, 0 AS docs, 'Just now' AS updated,
-                   'Active' AS status, 'book' AS icon, '#d1fae5' AS color, '#059669' AS iconColor
-            FROM dbo.SUBJECT WHERE subject_id = :id
+                   'Active' AS status, 'book' AS icon, '#d1fae5' AS color, '#059669' AS \"iconColor\"
+            FROM SUBJECT WHERE subject_id = :id
             """, Map.of("id", id));
     }
 
@@ -1098,44 +1071,44 @@ public class AdminController {
 
     private void ensureRole(String role) {
         jdbc.update("""
-            IF NOT EXISTS (SELECT 1 FROM dbo.ROLE WHERE role_name = :role)
-            INSERT INTO dbo.ROLE (role_name, description, created_at) VALUES (:role, :role, GETDATE())
+            INSERT INTO ROLE (role_name, description, created_at) SELECT :role, :role, LOCALTIMESTAMP WHERE NOT EXISTS (SELECT 1 FROM ROLE WHERE role_name = :role)
             """, Map.of("role", role));
     }
 
     private void ensurePlan(String plan) {
         jdbc.update("""
-            IF NOT EXISTS (SELECT 1 FROM dbo.SUBSCRIPTION_PLAN WHERE UPPER(plan_name) = UPPER(:plan))
-            INSERT INTO dbo.SUBSCRIPTION_PLAN (plan_name) VALUES (:plan)
+            INSERT INTO SUBSCRIPTION_PLAN (plan_name) SELECT :plan WHERE NOT EXISTS (SELECT 1 FROM SUBSCRIPTION_PLAN WHERE UPPER(plan_name) = UPPER(:plan))
             """, Map.of("plan", plan));
         jdbc.update("""
-            IF NOT EXISTS (SELECT 1 FROM dbo.SUBSCRIPTION_PLAN_VERSION pv JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id=pv.plan_id WHERE UPPER(sp.plan_name)=UPPER(:plan))
-            INSERT INTO dbo.SUBSCRIPTION_PLAN_VERSION(plan_id,version_no,price,duration_month,max_storage,max_quiz_per_month,features_json,effective_from,is_active,created_at)
-            SELECT plan_id,1,0,1,1024,10,'[]',SYSDATETIME(),1,SYSDATETIME() FROM dbo.SUBSCRIPTION_PLAN WHERE UPPER(plan_name)=UPPER(:plan)
+            INSERT INTO SUBSCRIPTION_PLAN_VERSION(plan_id,version_no,price,duration_month,max_storage,max_quiz_per_month,features_json,effective_from,is_active,created_at)
+            SELECT plan_id,1,0,1,1024,10,'[]',LOCALTIMESTAMP,TRUE,LOCALTIMESTAMP FROM SUBSCRIPTION_PLAN WHERE UPPER(plan_name)=UPPER(:plan) AND NOT EXISTS (SELECT 1 FROM SUBSCRIPTION_PLAN_VERSION pv JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id=pv.plan_id WHERE UPPER(sp.plan_name)=UPPER(:plan))
             """, Map.of("plan", plan));
     }
 
     private void ensureDefaultPaymentPlans() {
         jdbc.update("""
-            IF NOT EXISTS (SELECT 1 FROM dbo.SUBSCRIPTION_PLAN WHERE UPPER(plan_name) = 'PLUS')
-            INSERT INTO dbo.SUBSCRIPTION_PLAN (plan_name) VALUES ('PLUS')
+            INSERT INTO SUBSCRIPTION_PLAN (plan_name) SELECT 'PLUS' WHERE NOT EXISTS (SELECT 1 FROM SUBSCRIPTION_PLAN WHERE UPPER(plan_name) = 'PLUS')
             """, Map.of());
         jdbc.update("""
-            IF NOT EXISTS (SELECT 1 FROM dbo.SUBSCRIPTION_PLAN WHERE UPPER(plan_name) = 'PRO')
-            INSERT INTO dbo.SUBSCRIPTION_PLAN (plan_name) VALUES ('PRO')
+            INSERT INTO SUBSCRIPTION_PLAN (plan_name) SELECT 'PRO' WHERE NOT EXISTS (SELECT 1 FROM SUBSCRIPTION_PLAN WHERE UPPER(plan_name) = 'PRO')
             """, Map.of());
     }
 
     private void upsertSubscription(Integer userId, String plan) {
-        Map<String, Object> row = one("SELECT TOP 1 sp.plan_id AS planId,pv.version_id AS versionId,pv.duration_month AS months FROM dbo.SUBSCRIPTION_PLAN sp JOIN dbo.SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=sp.plan_id AND pv.is_active=1 WHERE UPPER(sp.plan_name)=UPPER(:plan) ORDER BY pv.version_no DESC", Map.of("plan", plan));
-        List<Map<String, Object>> existing = jdbc.queryForList("SELECT TOP 1 subscription_id AS id,plan_id AS planId,version_id AS versionId FROM dbo.USER_SUBSCRIPTION WHERE user_id=:userId ORDER BY end_date DESC,subscription_id DESC", Map.of("userId", userId));
-        MapSqlParameterSource p = params("userId", userId).addValue("planId", row.get("planId")).addValue("versionId",row.get("versionId")).addValue("endDate", LocalDate.now().plusMonths(number(row.get("months")).longValue()));
+        Map<String, Object> row = one("SELECT sp.plan_id AS \"planId\",pv.version_id AS \"versionId\",pv.duration_month AS months, CASE WHEN pv.price=0 AND (UPPER(sp.plan_name)='BASIC' OR sp.plan_id=(SELECT plan_id FROM SIGNUP_PLAN)) THEN 1 ELSE 0 END AS lifetime FROM SUBSCRIPTION_PLAN sp JOIN SUBSCRIPTION_PLAN_VERSION pv ON pv.plan_id=sp.plan_id AND pv.is_active = TRUE WHERE UPPER(sp.plan_name)=UPPER(:plan) ORDER BY pv.version_no DESC LIMIT 1", Map.of("plan", plan));
+        List<Map<String, Object>> existing = jdbc.queryForList("SELECT subscription_id AS id,plan_id AS \"planId\",version_id AS \"versionId\",end_date AS \"endDate\" FROM USER_SUBSCRIPTION WHERE user_id=:userId ORDER BY end_date DESC,subscription_id DESC LIMIT 1", Map.of("userId", userId));
+        if (!existing.isEmpty() && row.get("planId").equals(existing.get(0).get("planId"))
+                && "9999-12-31".equals(String.valueOf(existing.get(0).get("endDate")))) return;
+        LocalDate end = number(row.get("lifetime")).intValue() == 1
+                ? LocalDate.of(9999, 12, 31) : LocalDate.now().plusMonths(number(row.get("months")).longValue());
+        MapSqlParameterSource p = params("userId", userId).addValue("planId", row.get("planId"))
+                .addValue("versionId", row.get("versionId")).addValue("endDate", end);
         if (existing.isEmpty()) {
-            jdbc.update("INSERT INTO dbo.USER_SUBSCRIPTION (user_id,plan_id,version_id,start_date,end_date,status,renewal_policy) VALUES (:userId,:planId,:versionId,CAST(GETDATE() AS DATE),:endDate,'Active','KEEP_VERSION')",p);
+            jdbc.update("INSERT INTO USER_SUBSCRIPTION (user_id,plan_id,version_id,start_date,end_date,status,renewal_policy) VALUES (:userId,:planId,:versionId,CAST(LOCALTIMESTAMP AS DATE),:endDate,'Active','KEEP_VERSION')",p);
         } else {
             Map<String,Object> old=existing.get(0); p.addValue("id",old.get("id"));
-            jdbc.update("UPDATE dbo.USER_SUBSCRIPTION SET plan_id=:planId,version_id=:versionId,end_date=:endDate,status='Active' WHERE subscription_id=:id",p);
-            jdbc.update("INSERT INTO dbo.SUBSCRIPTION_HISTORY(subscription_id,user_id,old_plan_id,old_version_id,new_plan_id,new_version_id,change_type,notes,changed_at) VALUES(:id,:userId,:oldPlan,:oldVersion,:planId,:versionId,'ADMIN_CHANGE','Changed by admin',SYSDATETIME())",p.addValue("oldPlan",old.get("planId")).addValue("oldVersion",old.get("versionId")));
+            jdbc.update("UPDATE USER_SUBSCRIPTION SET next_version_id=NULL,version_switch_on=NULL,version_admin_id=NULL,plan_id=:planId,version_id=:versionId,end_date=:endDate,status='Active' WHERE subscription_id=:id",p);
+            jdbc.update("INSERT INTO SUBSCRIPTION_HISTORY(subscription_id,user_id,old_plan_id,old_version_id,new_plan_id,new_version_id,change_type,notes,changed_at) VALUES(:id,:userId,:oldPlan,:oldVersion,:planId,:versionId,'ADMIN_CHANGE','Changed by admin',LOCALTIMESTAMP)",p.addValue("oldPlan",old.get("planId")).addValue("oldVersion",old.get("versionId")));
         }
     }
 
@@ -1191,11 +1164,11 @@ public class AdminController {
     }
 
     private Map<String, Object> majorById(Integer id) {
-        return one("SELECT m.major_id AS id, m.major_name AS name, m.description, CONVERT(NVARCHAR(19), m.created_at, 120) AS createdAt, CONVERT(NVARCHAR(19), m.updated_at, 120) AS updatedAt FROM dbo.MAJOR m WHERE m.major_id = :id", Map.of("id", id));
+        return one("SELECT m.major_id AS id, m.major_name AS name, m.description, to_char(m.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\", to_char(m.updated_at, 'YYYY-MM-DD HH24:MI:SS') AS \"updatedAt\" FROM MAJOR m WHERE m.major_id = :id", Map.of("id", id));
     }
 
     private Map<String, Object> semesterByMajorId(Integer semesterId, Integer majorId) {
-        return one("SELECT s.semester_id AS id, s.semester_name AS name, s.major_id AS majorId, CONVERT(NVARCHAR(19), s.created_at, 120) AS createdAt, CONVERT(NVARCHAR(19), s.updated_at, 120) AS updatedAt FROM dbo.SEMESTER s WHERE s.semester_id = :id AND s.major_id = :majorId", Map.of("id", semesterId, "majorId", majorId));
+        return one("SELECT s.semester_id AS id, s.semester_name AS name, s.major_id AS \"majorId\", to_char(s.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\", to_char(s.updated_at, 'YYYY-MM-DD HH24:MI:SS') AS \"updatedAt\" FROM SEMESTER s WHERE s.semester_id = :id AND s.major_id = :majorId", Map.of("id", semesterId, "majorId", majorId));
     }
 
         private ResponseStatusException notFound(String message) {

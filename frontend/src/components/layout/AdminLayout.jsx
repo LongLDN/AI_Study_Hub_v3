@@ -1,24 +1,55 @@
-import { Outlet } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useSidebar, SidebarContext } from '../../hooks/useSidebar';
 import AdminSidebar from './AdminSidebar';
 import AdminTopbar from './AdminTopbar';
+import '../../styles/admin.css';
+
+const narrowScreen = window.matchMedia('(max-width: 900px)');
 
 function AdminLayout() {
   const sidebar = useSidebar();
+  const [mobile, setMobile] = useState(narrowScreen.matches);
+  const drawer = useRef(null);
+  const main = useRef(null);
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const onResize = (event) => setMobile(event.matches);
+    narrowScreen.addEventListener('change', onResize);
+    return () => narrowScreen.removeEventListener('change', onResize);
+  }, []);
+
+  useEffect(() => {
+    main.current.scrollTop = 0;
+    drawer.current?.close();
+  }, [pathname]);
 
   return (
     <SidebarContext.Provider value={sidebar}>
-      <div
-        className="flex h-screen bg-[#f7f5fc] overflow-hidden"
-        style={{ '--sidebar-w': sidebar.collapsed ? '60px' : '234px' }}
-      >
-        <div style={{ width: sidebar.collapsed ? '60px' : '234px', flexShrink: 0, transition: 'width 0.25s ease', height: '100vh', position: 'relative' }}>
-          <AdminSidebar />
-        </div>
+      <div className="admin-shell">
+        {mobile ? (
+          <dialog
+            ref={drawer}
+            className="admin-drawer"
+            aria-label="Admin navigation"
+            onClick={event => {
+              if (event.target === event.currentTarget) drawer.current.close();
+            }}
+          >
+            <AdminSidebar onDismiss={() => drawer.current.close()} />
+          </dialog>
+        ) : (
+          <div className="admin-rail" style={{ width: sidebar.collapsed ? 68 : 244 }}>
+            <AdminSidebar />
+          </div>
+        )}
         <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
-          <AdminTopbar />
-          <main className="flex-1 overflow-y-auto p-6">
-            <Outlet />
+          <AdminTopbar onOpenMenu={mobile ? () => drawer.current.showModal() : undefined} />
+          <main className="admin-main" ref={main}>
+            <div className="admin-content">
+              <Outlet />
+            </div>
           </main>
         </div>
       </div>

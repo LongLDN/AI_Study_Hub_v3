@@ -1,3 +1,4 @@
+import { useConfirm } from '../common/ConfirmModal';
 import { useEffect, useState } from 'react';
 import { adminService } from '../../services/adminService';
 import { API_BASE_URL as API_BASE } from '../../config/api';
@@ -20,6 +21,7 @@ async function fetchTrashBlob(documentId) {
 }
 
 export default function AdminDocumentTrashModal({ onClose, onChanged }) {
+  const ask = useConfirm();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
@@ -73,7 +75,10 @@ export default function AdminDocumentTrashModal({ onClose, onChanged }) {
   }
 
   async function purge(item) {
-    if (!window.confirm(`Permanently delete "${item.title || item.documentName}"? This cannot be undone.`)) return;
+    if (!await ask({
+      title: 'Delete permanently?', confirmLabel: 'Delete', danger: true,
+      message: `Permanently delete "${item.title || item.documentName}"? This cannot be undone.`,
+    })) return;
     setBusyId(item.documentId);
     setError('');
     try {
@@ -102,7 +107,7 @@ export default function AdminDocumentTrashModal({ onClose, onChanged }) {
           </div>
           <button className="admin-trash-close" type="button" onClick={onClose} aria-label="Close">×</button>
         </div>
-        {error && <p className="lib-form-hint" style={{ color: '#dc2626', padding: '0 24px' }}>{error}</p>}
+        {error && <p className="error-message" style={{ padding: '0 24px' }}>{error}</p>}
         <div className="admin-trash-content">
           <div className="admin-trash-list">
             {loading ? <p className="lib-form-hint" style={{ padding: 20 }}>Loading Trash...</p> : items.length === 0 ? (
@@ -110,7 +115,7 @@ export default function AdminDocumentTrashModal({ onClose, onChanged }) {
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" style={{ margin: '0 auto 12px', display: 'block', opacity: 0.5 }}>
                   <path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
                 </svg>
-                <p style={{ fontSize: 14, fontWeight: 600 }}>Trash is empty.</p>
+                <p style={{ fontSize: 12.5, fontWeight: 600 }}>Trash is empty.</p>
               </div>
             ) : items.map(item => {
               const isSelected = preview?.documentId === item.documentId;
@@ -119,11 +124,11 @@ export default function AdminDocumentTrashModal({ onClose, onChanged }) {
                 <div
                   key={item.documentId}
                   style={{
-                    border: isSelected ? '2px solid #6366f1' : '1px solid #e2e8f0',
+                    border: isSelected ? '2px solid #6366f1' : '1px solid var(--dark-border, #e2e8f0)',
                     borderRadius: 14,
                     padding: 16,
                     marginBottom: 14,
-                    background: isSelected ? '#f5f3ff' : '#ffffff',
+                    background: isSelected ? 'var(--dark-selected, #f5f3ff)' : 'var(--color-surface)',
                     boxShadow: isSelected ? '0 4px 12px rgba(99, 102, 241, 0.12)' : '0 2px 4px rgba(0,0,0,0.02)',
                     transition: 'all 0.18s ease',
                   }}
@@ -137,31 +142,31 @@ export default function AdminDocumentTrashModal({ onClose, onChanged }) {
                       <span style={{
                         padding: '2px 7px',
                         borderRadius: 6,
-                        background: type === 'PDF' ? '#fee2e2' : '#dbeafe',
-                        color: type === 'PDF' ? '#dc2626' : '#1d4ed8',
+                        background: type === 'PDF' ? 'var(--dark-danger-bg, #fee2e2)' : 'var(--dark-info-bg, #dbeafe)',
+                        color: type === 'PDF' ? 'var(--dark-danger, #dc2626)' : 'var(--dark-info, #1d4ed8)',
                         fontSize: 10,
                         fontWeight: 800,
                         letterSpacing: '0.04em'
                       }}>
                         {type}
                       </span>
-                      <strong style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <strong style={{ fontSize: 13, fontWeight: 700, color: 'var(--dark-title, #0f172a)', flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {item.title || item.documentName}
                       </strong>
                     </div>
 
-                    <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.5, marginBottom: 8 }}>
+                    <div style={{ fontSize: 12, color: 'var(--dark-muted, #64748b)', lineHeight: 1.5, marginBottom: 8 }}>
                       <span>{item.ownerName || item.ownerEmail || 'Unknown uploader'}</span>
                       {item.subjectName && <span> &bull; {item.subjectName}</span>}
                     </div>
 
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 600, color: '#d97706', background: '#fffbeb', padding: '3px 8px', borderRadius: 6, border: '1px solid #fef3c7' }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 600, color: 'var(--dark-warning, #d97706)', background: 'var(--dark-warning-bg, #fffbeb)', padding: '3px 8px', borderRadius: 6, border: '1px solid var(--dark-warning-bg, #fef3c7)' }}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2"/><path d="M12 6v6l4 2" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
                       Deletes in {item.remainingDays} day{item.remainingDays === 1 ? '' : 's'}
                     </div>
                   </button>
 
-                  <div style={{ display: 'flex', gap: 10, marginTop: 14, paddingTop: 12, borderTop: '1px solid #f1f5f9' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--dark-border, #f1f5f9)' }}>
                     <button
                       type="button"
                       disabled={busyId === item.documentId}
@@ -169,9 +174,9 @@ export default function AdminDocumentTrashModal({ onClose, onChanged }) {
                       style={{
                         flex: 1,
                         padding: '8px 14px',
-                        background: '#ffffff',
+                        background: 'var(--color-surface)',
                         border: '1px solid #6366f1',
-                        color: '#4f46e5',
+                        color: 'var(--dark-accent, #4f46e5)',
                         borderRadius: 8,
                         fontSize: 12,
                         fontWeight: 700,
@@ -205,18 +210,18 @@ export default function AdminDocumentTrashModal({ onClose, onChanged }) {
               );
             })}
           </div>
-          <div className="admin-trash-preview">
+          <div className={`admin-trash-preview${preview ? '' : ' is-empty'}`}>
             {!preview ? (
               <div style={{ margin: 'auto', textAlign: 'center', color: '#94a3b8' }}>
                 <svg width="40" height="40" viewBox="0 0 24 24" fill="none" style={{ margin: '0 auto 10px', display: 'block', opacity: 0.4 }}>
                   <path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" stroke="currentColor" strokeWidth="2"/>
                   <path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" stroke="currentColor" strokeWidth="2"/>
                 </svg>
-                <p style={{ fontSize: 13, fontWeight: 500 }}>Select a document from the left list to preview it here.</p>
+                <p style={{ fontSize: 13, fontWeight: 500 }}>Select a document to preview it here.</p>
               </div>
             ) : (
               <>
-                <div style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 14px', marginBottom: 14, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ background: 'var(--dark-warning-bg, #fffbeb)', color: 'var(--dark-warning, #b45309)', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 14px', marginBottom: 14, fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <span>This document is in Trash and will be permanently deleted in <strong>{preview.remainingDays} days</strong>.</span>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button type="button" disabled={busyId === preview.documentId} onClick={() => restore(preview)} style={{ padding: '4px 12px', background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 6, fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>Restore</button>
@@ -227,15 +232,15 @@ export default function AdminDocumentTrashModal({ onClose, onChanged }) {
                   <iframe
                     title={`Preview ${preview.title}`}
                     src={previewUrl}
-                    style={{ width: '100%', flex: 1, minHeight: 480, border: '1px solid #e2e8f0', borderRadius: 10, background: '#fff' }}
+                    style={{ width: '100%', flex: 1, minHeight: 480, border: '1px solid var(--dark-border, #e2e8f0)', borderRadius: 10, background: 'var(--color-surface)' }}
                   />
                 ) : previewUrl ? (
-                  <div style={{ margin: 'auto', textAlign: 'center', color: '#64748b' }}>
-                    <p style={{ fontSize: 14, fontWeight: 600 }}>Preview is not supported for this file type.</p>
+                  <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--dark-muted, #64748b)' }}>
+                    <p style={{ fontSize: 12.5, fontWeight: 600 }}>Preview is not supported for this file type.</p>
                     <p style={{ fontSize: 12, marginTop: 4 }}>File: {preview.title || preview.documentName}</p>
                   </div>
                 ) : (
-                  <div style={{ margin: 'auto', textAlign: 'center', color: '#64748b' }}>
+                  <div style={{ margin: 'auto', textAlign: 'center', color: 'var(--dark-muted, #64748b)' }}>
                     <p style={{ fontSize: 13 }}>Loading preview...</p>
                   </div>
                 )}

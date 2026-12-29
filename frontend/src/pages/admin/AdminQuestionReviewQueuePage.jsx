@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
+import AdminPageHeader from '../../components/admin/AdminPageHeader';
 import Card from '../../components/common/Card';
-import PageHeader from '../../components/common/PageHeader';
 import Table from '../../components/common/Table';
 import Badge from '../../components/common/Badge';
 import { adminService } from '../../services/adminService';
@@ -44,12 +44,14 @@ function QuestionReviewQueuePage() {
   }, []);
 
   return (
-    <div className="page-shell">
-      <PageHeader eyebrow="Review queue" title="Question review queue" description="Flagged question sets awaiting moderation." />
-      <Card title="Queued reviews" description="Prioritize by severity and owner.">
-        {error && <div className="dm-empty" style={{ color: '#dc2626' }}>{error}</div>}
+    <div className="admin-page">
+      <AdminPageHeader title="Question Review Queue" description="Flagged question sets awaiting moderation." />
+      <Card title="Queued reviews" description="Prioritize by severity and owner." className="admin-review-list">
+        {error && <div className="error-message dm-empty">{error}</div>}
         {isLoading ? (
           <div className="dm-empty">Loading review queue...</div>
+        ) : !items.length && !error ? (
+          <div className="dm-empty">No questions awaiting review.</div>
         ) : (
           <Table
             columns={['Batch', 'Owner', 'Flagged', 'Priority']}

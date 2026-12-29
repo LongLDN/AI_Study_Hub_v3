@@ -1,9 +1,10 @@
-import React from "react";
+import { useRef } from "react";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import {
+  Maximize2,
+  X,
   Sparkles,
-  FileText,
   Lock,
   CloudUpload,
   ArrowRight,
@@ -19,6 +20,10 @@ import {
 import Navbar from "../../components/landing/Navbar";
 import Footer from "../../components/landing/Footer";
 import { useTheme } from "../../context/ThemeContext";
+
+import homeDark from "../../assets/landing/student-home-dark.jpg";
+import homeLight from "../../assets/landing/student-home-light.jpg";
+import "../../styles/landing.css";
 
 // ── Shared Animation Variants ──
 const fadeInUp = {
@@ -38,6 +43,7 @@ const staggerContainer = {
 
 // ── Floating Background (Theme Responsive) ──
 function FloatingBackground({ isDark }) {
+  const reduceMotion = useReducedMotion();
   const elements = [
     { Icon: BrainCircuit, size: 120, left: "-5%", top: "10%", delay: 0, duration: 20, color: isDark ? "text-indigo-500/20" : "text-indigo-600/15", blur: "blur-[8px]" },
     { Icon: Database, size: 150, left: "85%", top: "60%", delay: 2, duration: 25, color: isDark ? "text-fuchsia-500/20" : "text-purple-600/15", blur: "blur-[12px]" },
@@ -56,8 +62,7 @@ function FloatingBackground({ isDark }) {
   ];
 
   return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
-      <div className="absolute inset-0 bg-[url('https://grainy-gradients.vercel.app/noise.svg')] opacity-[0.04]" />
+    <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
       <div className={`absolute inset-0 bg-[size:40px_40px] [mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,#000_10%,transparent_100%)] ${
         isDark
           ? "bg-[linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)]"
@@ -69,8 +74,8 @@ function FloatingBackground({ isDark }) {
           key={i}
           className={`absolute ${item.color} ${item.blur}`}
           style={{ left: item.left, top: item.top }}
-          animate={{
-            y: [0, -60, 0],
+          animate={reduceMotion ? undefined : {
+            y: [0, -36, 0],
             x: [0, 30, 0],
             rotate: [0, 45, -45, 0],
             opacity: isDark ? [0.3, 0.8, 0.3] : [0.4, 0.9, 0.4],
@@ -89,99 +94,60 @@ function FloatingBackground({ isDark }) {
   );
 }
 
-function RealAppMockup() {
+function followPointer(event) {
+  if (event.pointerType !== "mouse" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const card = event.currentTarget;
+  const rect = card.getBoundingClientRect();
+  card.style.setProperty("--spot-x", (event.clientX - rect.left) + "px");
+  card.style.setProperty("--spot-y", (event.clientY - rect.top) + "px");
+}
+
+function DashboardPreview({ isDark, dialog }) {
+  const source = isDark ? homeDark : homeLight;
+  const description = "FStudy student home with courses, file counts and recent documents organized by semester";
   return (
-    <div className="w-full h-full bg-slate-50 flex flex-col sm:flex-row text-slate-800 font-sans shadow-2xl rounded-2xl overflow-hidden border border-slate-300/60 dark:border-slate-700/50">
-      <div className="w-48 bg-white border-r border-slate-200 hidden sm:flex flex-col p-4">
-        <div className="flex items-center gap-2 mb-8">
-          <div className="w-6 h-6 bg-indigo-600 rounded-md"></div>
-          <span className="font-bold text-lg text-slate-800 tracking-tight">FSTUDY</span>
-        </div>
-        <div className="space-y-1">
-          <div className="px-3 py-2 bg-indigo-50 text-indigo-700 rounded-lg text-sm font-semibold flex items-center gap-2">
-            <span className="w-4 h-4 bg-indigo-200 rounded-sm"></span> Home
-          </div>
-          <div className="px-3 py-2 text-slate-500 rounded-lg text-sm font-medium flex items-center gap-2">
-            <span className="w-4 h-4 bg-slate-200 rounded-sm"></span> Courses
-          </div>
-          <div className="px-3 py-2 text-slate-500 rounded-lg text-sm font-medium flex items-center gap-2">
-            <span className="w-4 h-4 bg-slate-200 rounded-sm"></span> Library
-          </div>
-          <div className="px-3 py-2 text-slate-500 rounded-lg text-sm font-medium flex items-center gap-2">
-            <span className="w-4 h-4 bg-slate-200 rounded-sm"></span> AI Tutor
-          </div>
-        </div>
-      </div>
-
-      <div className="flex-1 p-6 flex flex-col bg-slate-50/50">
-        <div className="flex justify-between items-center mb-6">
-          <div>
-            <h3 className="text-xl font-black text-slate-800">Home</h3>
-            <p className="text-xs text-slate-500">Browse all courses organized by semester</p>
-          </div>
-          <div className="px-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-600 shadow-sm">
-            All Semesters ▼
-          </div>
-        </div>
-
-        <div className="bg-white border border-slate-200 rounded-xl flex-1 flex flex-col overflow-hidden shadow-sm">
-          <div className="grid grid-cols-[1fr_80px_80px_150px] px-4 py-2 bg-indigo-50/50 border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-            <span>Semester & Courses</span>
-            <span className="text-center">Courses</span>
-            <span className="text-center">Files</span>
-            <span>Recent</span>
-          </div>
-
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="grid grid-cols-[1fr_80px_80px_150px] px-4 py-3 border-b border-slate-100 items-center hover:bg-slate-50 transition-colors">
-              <div className="flex gap-3 items-center">
-                <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold ${i === 1 ? 'bg-cyan-100 text-cyan-600' : i === 2 ? 'bg-orange-100 text-orange-500' : 'bg-green-100 text-green-600'}`}>
-                  S{i}
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-indigo-600">Semester {i}</div>
-                  <div className="flex gap-2 mt-1">
-                    <span className="text-[10px] text-indigo-400 flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-indigo-200"></span> CS10{i}</span>
-                    <span className="text-[10px] text-indigo-400 flex items-center gap-1"><span className="w-2 h-2 rounded-sm bg-indigo-200"></span> MA20{i}</span>
-                  </div>
-                </div>
-              </div>
-              <div className="text-center text-sm font-bold text-red-500">2</div>
-              <div className="text-center text-sm font-bold text-red-500">{i * 12 + 5}</div>
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-full bg-indigo-100"></div>
-                <div className="flex flex-col">
-                  <span className="text-[10px] font-bold text-indigo-600 truncate w-24">Lecture_Notes.pdf</span>
-                  <span className="text-[9px] text-slate-400">Oct 2{i}, 2026</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
+    <>
+      <motion.div
+        initial={{ opacity: 0, y: 42 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.08 }}
+        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+        className="dashboard-stage"
+      >
+        <button
+          type="button"
+          aria-label="Enlarge student dashboard"
+          aria-haspopup="dialog"
+          className="dashboard-preview"
+          onPointerMove={followPointer}
+          onClick={() => dialog.current.showModal()}
+        >
+          <img src={source} alt={description} width="1264" height="634" />
+          <span className="preview-expand"><Maximize2 size={18} /></span>
+        </button>
+      </motion.div>
+      <dialog
+        ref={dialog}
+        className="dashboard-dialog"
+        aria-label="Student dashboard preview"
+        onClick={event => {
+          if (event.target === event.currentTarget) dialog.current.close();
+        }}
+      >
+        <button type="button" aria-label="Close preview" onClick={() => dialog.current.close()}>
+          <X size={20} />
+        </button>
+        <img src={source} alt={description} width="1264" height="634" />
+      </dialog>
+    </>
   );
 }
 
-function RealChatMockup() {
-  return (
-    <div className="absolute bottom-6 right-6 w-72 h-56 bg-white/95 rounded-xl shadow-xl flex flex-col p-3 backdrop-blur-sm border border-slate-200">
-      <div className="flex-1 overflow-y-auto text-xs text-slate-800 space-y-1">
-        <p className="mb-1"><span className="font-medium text-indigo-600">AI:</span> How can I help you?</p>
-        <p className="mb-1"><span className="font-medium text-indigo-600">You:</span> Show my recent notes.</p>
-      </div>
-      <input
-        className="mt-2 w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-        placeholder="Type a message…"
-      />
-    </div>
-  );
-}
-
-// ── Animated Hero Section (Both Themes) ──
 function Hero({ isDark }) {
+  const dialog = useRef(null);
+  const reduceMotion = useReducedMotion();
   return (
-    <section className="relative pt-32 pb-20 px-6 lg:px-8 overflow-hidden isolate">
+    <section className="relative pt-12 md:pt-16 pb-14 px-5 lg:px-8 overflow-hidden isolate">
       {/* Background glowing orbs */}
       <div className={`absolute top-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full blur-[120px] -z-10 ${
         isDark ? "bg-indigo-600/30" : "bg-indigo-400/25"
@@ -194,10 +160,10 @@ function Hero({ isDark }) {
       <FloatingBackground isDark={isDark} />
 
       <div className="max-w-7xl mx-auto text-center">
-        <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="max-w-3xl mx-auto">
+        <motion.div initial="hidden" animate="visible" variants={staggerContainer} className="max-w-5xl mx-auto">
           <motion.div
             variants={fadeInUp}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border font-semibold text-sm mb-8 backdrop-blur-md ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-full border font-semibold text-xs md:text-sm mb-6 backdrop-blur-md ${
               isDark
                 ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-300"
                 : "border-indigo-300 bg-indigo-50 text-indigo-700 shadow-sm"
@@ -208,9 +174,8 @@ function Hero({ isDark }) {
           </motion.div>
 
           <div className="relative">
-            {/* Bling Bling Glow directly behind text */}
             <motion.div
-              animate={{ opacity: isDark ? [0.3, 0.8, 0.3] : [0.2, 0.5, 0.2], scale: [0.9, 1.1, 0.9] }}
+              animate={reduceMotion ? { opacity: 0.1 } : { opacity: isDark ? [0.08, 0.18, 0.08] : [0.1, 0.2, 0.1], scale: [0.9, 1.1, 0.9] }}
               transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }}
               className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[90%] h-[130%] blur-[80px] -z-10 rounded-full ${
                 isDark
@@ -221,110 +186,62 @@ function Hero({ isDark }) {
 
             <motion.h1
               variants={fadeInUp}
-              className={`relative text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight mb-6 leading-[1.1] ${
+              className={`relative text-balance text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight mb-5 leading-[1.12] ${
                 isDark ? "text-white" : "text-slate-900"
               }`}
             >
-              FSTUDY: The AI Document Assistant for{" "}
+              The AI document assistant<br className="hidden md:block" /> for{" "}
               <motion.span
-                animate={{ backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"] }}
+                animate={reduceMotion ? undefined : { backgroundPosition: ["0% 50%", "100% 50%", "0% 50%"] }}
                 transition={{ duration: 5, repeat: Infinity, ease: "linear" }}
                 style={{ backgroundSize: "200% auto" }}
-                className={`text-transparent bg-clip-text inline-block ${
+                className={`text-transparent bg-clip-text sm:inline-block ${
                   isDark
-                    ? "bg-gradient-to-r from-indigo-400 via-fuchsia-400 to-indigo-400"
+                    ? "bg-gradient-to-r from-indigo-400 via-fuchsia-300 to-indigo-400"
                     : "bg-gradient-to-r from-indigo-600 via-purple-600 to-fuchsia-600"
                 }`}
               >
-                Modern Students
+                modern students
               </motion.span>
             </motion.h1>
           </div>
 
           <motion.p
             variants={fadeInUp}
-            className={`text-lg md:text-xl mb-10 max-w-2xl mx-auto leading-relaxed ${
+            className={`text-base md:text-lg mb-7 max-w-2xl mx-auto leading-relaxed ${
               isDark ? "text-slate-300" : "text-slate-600"
             }`}
           >
-            Store, manage, and extract insights from your study materials with the power of artificial intelligence. Turn any document into an interactive tutor.
+            Organize your courses, ask questions about your notes, and turn your study materials into practice tests.
           </motion.p>
 
-          <motion.div variants={fadeInUp} className="flex flex-col sm:flex-row items-center justify-center gap-4">
+          <motion.div variants={fadeInUp} className="hero-actions flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               to="/register"
-              className={`w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-lg transition-all hover:-translate-y-1 ${
+              className={`w-full sm:w-auto px-7 py-3.5 rounded-2xl font-bold text-base transition-all hover:-translate-y-1 ${
                 isDark
-                  ? "bg-gradient-to-r from-indigo-500 to-fuchsia-600 text-white shadow-[0_0_40px_-10px_rgba(99,102,241,0.6)] hover:shadow-[0_0_60px_-10px_rgba(217,70,239,0.8)]"
+                  ? "bg-gradient-to-r from-indigo-600 to-fuchsia-700 text-white shadow-[0_0_40px_-10px_rgba(99,102,241,0.6)] hover:shadow-[0_0_60px_-10px_rgba(217,70,239,0.8)]"
                   : "bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-[0_8px_30px_rgb(99,102,241,0.3)] hover:shadow-[0_12px_40px_rgb(168,85,247,0.4)]"
               }`}
             >
-              Get Started for Free
+              Get Started for Free <ArrowRight className="ml-1 inline-block" size={18} />
             </Link>
             <button
-              className={`w-full sm:w-auto px-8 py-4 rounded-2xl font-bold text-lg transition-all hover:-translate-y-1 backdrop-blur-md ${
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => dialog.current.showModal()}
+              className={`w-full sm:w-auto px-7 py-3.5 rounded-2xl font-bold text-base transition-all hover:-translate-y-1 backdrop-blur-md ${
                 isDark
                   ? "bg-slate-800/50 text-white border-2 border-slate-700 hover:border-indigo-500/50 hover:bg-slate-800"
                   : "bg-white text-slate-800 border-2 border-slate-200 hover:border-indigo-400 hover:bg-slate-50 shadow-md"
               }`}
             >
-              Watch Demo
+              <Maximize2 size={16} className="mr-2 inline-block" />Preview dashboard
             </button>
           </motion.div>
         </motion.div>
 
-        {/* Hero Image & Floating Cards */}
-        <motion.div
-          initial={{ opacity: 0, y: 100 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 1, delay: 0.4, ease: "easeOut" }}
-          className="relative max-w-5xl mx-auto mt-20"
-        >
-          {/* Floating Card 1 */}
-          <motion.div
-            animate={{ y: [0, -15, 0] }}
-            transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }}
-            className={`absolute -top-10 -left-10 lg:-left-20 z-20 backdrop-blur-xl p-4 rounded-2xl shadow-2xl border flex items-center gap-4 hidden sm:flex ${
-              isDark
-                ? "bg-slate-900/80 border-slate-700"
-                : "bg-white/90 border-slate-200/80 shadow-indigo-100"
-            }`}
-          >
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
-              isDark ? "bg-indigo-500/20 text-indigo-400" : "bg-indigo-100 text-indigo-600"
-            }`}>
-              <FileText className="w-6 h-6" />
-            </div>
-            <div className="text-left">
-              <p className={`text-xs font-semibold uppercase tracking-wider ${
-                isDark ? "text-slate-400" : "text-slate-500"
-              }`}>Summary Ready</p>
-              <p className={`text-sm font-bold ${
-                isDark ? "text-slate-100" : "text-slate-800"
-              }`}>Philosophy_Notes.pdf</p>
-            </div>
-          </motion.div>
-
-          {/* Floating Card 2 */}
-          <motion.div
-            animate={{ y: [0, 15, 0] }}
-            transition={{ repeat: Infinity, duration: 5, ease: "easeInOut", delay: 1 }}
-            className="absolute -bottom-10 -right-10 lg:-right-16 z-20 bg-gradient-to-r from-indigo-600 to-fuchsia-600 p-4 rounded-2xl shadow-xl flex items-center gap-3 hidden sm:flex text-white font-semibold"
-          >
-            <Sparkles className="w-5 h-5 text-fuchsia-200" />
-            <span>Analyzing 50+ documents...</span>
-          </motion.div>
-
-          <div className={`relative rounded-3xl p-2 backdrop-blur-3xl border shadow-2xl mx-auto max-w-4xl h-[450px] ring-1 relative ${
-            isDark
-              ? "bg-slate-800/50 border-slate-700 shadow-[0_0_100px_rgba(0,0,0,0.8)] ring-white/10"
-              : "bg-white/70 border-slate-200 shadow-[0_20px_70px_rgba(99,102,241,0.15)] ring-black/5"
-          }`}>
-            <RealAppMockup />
-            <RealChatMockup />
-            <div className="absolute inset-0 rounded-3xl bg-gradient-to-tr from-white/10 to-transparent pointer-events-none" />
-          </div>
-        </motion.div>
+        <DashboardPreview isDark={isDark} dialog={dialog} />
       </div>
     </section>
   );
@@ -341,8 +258,9 @@ function FeatureCard({ icon: Icon, title, description, tags, delay = 0, classNam
         hidden: { opacity: 0, y: 50 },
         visible: { opacity: 1, y: 0, transition: { duration: 0.6, delay } },
       }}
-      whileHover={{ y: -8, transition: { duration: 0.2 } }}
-      className={`relative backdrop-blur-md rounded-3xl p-8 border shadow-xl transition-all overflow-hidden group ${className} ${
+      onPointerMove={followPointer}
+      whileHover={{ y: -6, transition: { duration: 0.2 } }}
+      className={`feature-spotlight relative backdrop-blur-md rounded-3xl p-8 border shadow-xl transition-colors overflow-hidden group ${className} ${
         isDark
           ? "bg-slate-900/50 border-slate-800 hover:shadow-[0_0_40px_-15px_rgba(99,102,241,0.5)] hover:border-indigo-500/50"
           : "bg-white/90 border-slate-200/80 hover:shadow-[0_20px_40px_-15px_rgba(99,102,241,0.2)] hover:border-indigo-400"
@@ -400,7 +318,7 @@ function Features({ isDark }) {
           <h2 className={`text-4xl md:text-5xl font-extrabold mb-6 tracking-tight ${
             isDark ? "text-white" : "text-slate-900"
           }`}>
-            Comprehensive <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-fuchsia-600">Academic Ecosystem</span>
+            Comprehensive <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-fuchsia-600 dark:from-indigo-300 dark:to-fuchsia-300">Academic Ecosystem</span>
           </h2>
           <p className={`text-xl max-w-2xl mx-auto ${isDark ? "text-slate-400" : "text-slate-600"}`}>
             Core modules designed for efficiency, results, and transforming the way you study and research.
@@ -462,7 +380,7 @@ function Features({ isDark }) {
             delay={0.4}
             isDark={isDark}
           >
-            <Link to="/features" className="inline-flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold hover:text-indigo-500 transition-colors mt-2">
+            <Link to="/guide" className="inline-flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold hover:text-indigo-500 transition-colors mt-2">
               Explore Cloud Features <ArrowRight className="w-4 h-4" />
             </Link>
           </FeatureCard>
@@ -474,6 +392,7 @@ function Features({ isDark }) {
 
 // ── CTA Banner (Theme Responsive) ──
 function CTABanner({ isDark }) {
+  const reduceMotion = useReducedMotion();
   return (
     <section className={`py-24 px-6 lg:px-8 ${isDark ? "bg-slate-950" : "bg-slate-50"}`}>
       <div className="max-w-6xl mx-auto">
@@ -492,12 +411,12 @@ function CTABanner({ isDark }) {
           }`}
         >
           <motion.div
-            animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.6, 0.3] }}
+            animate={reduceMotion ? undefined : { scale: [1, 1.2, 1], opacity: [0.3, 0.6, 0.3] }}
             transition={{ repeat: Infinity, duration: 8, ease: "easeInOut" }}
             className="absolute top-0 right-0 w-96 h-96 bg-fuchsia-400/30 rounded-full blur-[100px] -z-10 pointer-events-none"
           />
           <motion.div
-            animate={{ scale: [1, 1.5, 1], opacity: [0.2, 0.5, 0.2] }}
+            animate={reduceMotion ? undefined : { scale: [1, 1.5, 1], opacity: [0.2, 0.5, 0.2] }}
             transition={{ repeat: Infinity, duration: 10, ease: "easeInOut", delay: 1 }}
             className="absolute bottom-0 left-0 w-96 h-96 bg-indigo-400/30 rounded-full blur-[100px] -z-10 pointer-events-none"
           />
@@ -514,19 +433,19 @@ function CTABanner({ isDark }) {
               to="/register"
               className={`px-10 py-4 rounded-2xl font-extrabold text-xl hover:scale-105 transition-transform inline-flex items-center justify-center tracking-wide ${
                 isDark
-                  ? "bg-gradient-to-r from-fuchsia-500 to-indigo-500 text-white shadow-[0_0_40px_-10px_rgba(217,70,239,0.8)]"
+                  ? "bg-gradient-to-r from-fuchsia-700 to-indigo-600 text-white shadow-[0_0_40px_-10px_rgba(217,70,239,0.8)]"
                   : "bg-white text-indigo-700 shadow-xl hover:bg-indigo-50"
               }`}
             >
               Start Free Trial
             </Link>
-            <button className={`px-10 py-4 rounded-2xl font-bold text-xl transition-colors backdrop-blur-md ${
+            <Link to="/pricing" className={`px-10 py-4 rounded-2xl font-bold text-xl transition-colors backdrop-blur-md ${
               isDark
                 ? "bg-slate-900/80 border-2 border-indigo-400/50 text-indigo-100 hover:bg-slate-800 hover:border-indigo-400"
                 : "bg-indigo-800/40 border-2 border-white/40 text-white hover:bg-indigo-800/60 hover:border-white"
             }`}>
-              Contact Sales
-            </button>
+              View pricing
+            </Link>
           </div>
         </motion.div>
       </div>
@@ -539,14 +458,18 @@ export default function FeaturesPage() {
   const { isDark } = useTheme();
 
   return (
-    <div className={`min-h-screen font-sans selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors duration-300 ${
-      isDark ? "bg-slate-950 text-slate-100" : "bg-slate-50 text-slate-800"
-    }`}>
-      <Navbar />
-      <Hero isDark={isDark} />
-      <Features isDark={isDark} />
-      <CTABanner isDark={isDark} />
-      <Footer />
-    </div>
+    <MotionConfig reducedMotion="user">
+      <div className={`features-page min-h-screen font-sans selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors duration-300 ${
+        isDark ? "bg-slate-950 text-slate-100" : "bg-slate-50 text-slate-800"
+      }`}>
+        <Navbar />
+        <main>
+          <Hero isDark={isDark} />
+          <Features isDark={isDark} />
+          <CTABanner isDark={isDark} />
+        </main>
+        <Footer />
+      </div>
+    </MotionConfig>
   );
 }

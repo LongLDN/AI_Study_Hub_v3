@@ -5,6 +5,20 @@
     <link rel="icon" type="image/png" href="/src/assets/logos/logo-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Study Hub</title>
+    <script>
+      // Match the saved theme before Vite loads React and the page styles.
+      (() => {
+        let theme = "dark";
+        try {
+          const saved = localStorage.getItem("fstudy_theme");
+          if (saved === "light" || saved === "dark") theme = saved;
+          else if (localStorage.getItem("pref_dark_mode") === "false") theme = "light";
+        } catch { /* Storage can be disabled. */ }
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.classList.toggle("dark", theme === "dark");
+      })();
+    </script>
+    <style>html.dark { background: #020617; color-scheme: dark; }</style>
     <link
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"

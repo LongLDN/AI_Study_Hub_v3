@@ -26,7 +26,7 @@ public class PublicReviewLog {
     @Column(name = "ai_reasoning", length = 2000)
     private String aiReasoning;
 
-    @Column(name = "ai_summary", columnDefinition = "NVARCHAR(MAX)")
+    @Column(name = "ai_summary", columnDefinition = "TEXT")
     private String aiSummary;
 
     @Column(name = "review_status", length = 30, nullable = false)

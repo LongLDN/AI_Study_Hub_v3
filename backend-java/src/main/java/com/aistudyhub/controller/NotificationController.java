@@ -23,11 +23,11 @@ public class NotificationController {
     public List<Map<String, Object>> notifications(@RequestParam Integer userId, Authentication authentication) {
         requireUser(userId, authentication);
         return jdbc.queryForList("""
-            SELECT a.announcement_id AS id, a.title, a.content AS [message], a.type,
-                   CONVERT(NVARCHAR(19), a.created_at, 120) AS createdAt,
-                   CAST(CASE WHEN ua.is_read = 0 THEN 1 ELSE 0 END AS bit) AS isUnread
-            FROM dbo.USER_ANNOUNCEMENT ua
-            JOIN dbo.ANNOUNCEMENT a ON a.announcement_id = ua.announcement_id
+            SELECT a.announcement_id AS id, a.title, a.content AS \"message\", a.type,
+                   to_char(a.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"createdAt\",
+                   CAST(CASE WHEN ua.is_read = FALSE THEN 1 ELSE 0 END AS BOOLEAN) AS \"isUnread\"
+            FROM USER_ANNOUNCEMENT ua
+            JOIN ANNOUNCEMENT a ON a.announcement_id = ua.announcement_id
             WHERE ua.user_id = :userId
             ORDER BY a.created_at DESC, a.announcement_id DESC
             """, Map.of("userId", userId));
@@ -38,8 +38,8 @@ public class NotificationController {
                          Authentication authentication) {
         requireUser(userId, authentication);
         jdbc.update("""
-            UPDATE dbo.USER_ANNOUNCEMENT
-            SET is_read = 1, read_at = COALESCE(read_at, GETDATE())
+            UPDATE USER_ANNOUNCEMENT
+            SET is_read = TRUE, read_at = COALESCE(read_at, LOCALTIMESTAMP)
             WHERE user_id = :userId AND announcement_id = :announcementId
             """, new MapSqlParameterSource("userId", userId).addValue("announcementId", announcementId));
     }
@@ -48,24 +48,24 @@ public class NotificationController {
     public void markAllRead(@RequestParam Integer userId, Authentication authentication) {
         requireUser(userId, authentication);
         jdbc.update("""
-            UPDATE dbo.USER_ANNOUNCEMENT
-            SET is_read = 1, read_at = COALESCE(read_at, GETDATE())
-            WHERE user_id = :userId AND is_read = 0
+            UPDATE USER_ANNOUNCEMENT
+            SET is_read = TRUE, read_at = COALESCE(read_at, LOCALTIMESTAMP)
+            WHERE user_id = :userId AND is_read = FALSE
             """, Map.of("userId", userId));
     }
 
     @GetMapping("/api/admin/notifications")
     public List<Map<String, Object>> history() {
         return jdbc.queryForList("""
-            SELECT TOP 20 a.announcement_id AS id, a.title, a.content AS body, a.type,
+            SELECT a.announcement_id AS id, a.title, a.content AS body, a.type,
                    COALESCE(a.recipient_group, 'Direct User') AS recipients,
-                   CONVERT(NVARCHAR(19), a.created_at, 120) AS sentAt,
-                   COUNT(ua.user_announcement_id) AS recipientCount
-            FROM dbo.ANNOUNCEMENT a
-            LEFT JOIN dbo.USER_ANNOUNCEMENT ua ON ua.announcement_id = a.announcement_id
+                   to_char(a.created_at, 'YYYY-MM-DD HH24:MI:SS') AS \"sentAt\",
+                   COUNT(ua.user_announcement_id) AS \"recipientCount\"
+            FROM ANNOUNCEMENT a
+            LEFT JOIN USER_ANNOUNCEMENT ua ON ua.announcement_id = a.announcement_id
             WHERE a.recipient_group IS NOT NULL
             GROUP BY a.announcement_id, a.title, a.content, a.type, a.recipient_group, a.created_at
-            ORDER BY a.created_at DESC, a.announcement_id DESC
+            ORDER BY a.created_at DESC, a.announcement_id DESC LIMIT 20
             """, Map.of());
     }
 
@@ -82,9 +82,8 @@ public class NotificationController {
         }
 
         Integer announcementId = jdbc.queryForObject("""
-            INSERT INTO dbo.ANNOUNCEMENT (user_id, title, content, type, recipient_group, created_at)
-            OUTPUT INSERTED.announcement_id
-            VALUES (:senderId, :title, :content, :type, :recipients, GETDATE())
+            INSERT INTO ANNOUNCEMENT (user_id, title, content, type, recipient_group, created_at)
+            VALUES (:senderId, :title, :content, :type, :recipients, LOCALTIMESTAMP) RETURNING announcement_id
             """, new MapSqlParameterSource("senderId", sender.getUserId())
                 .addValue("title", title).addValue("content", content)
                 .addValue("type", type).addValue("recipients", recipients), Integer.class);
@@ -102,18 +101,18 @@ public class NotificationController {
             WITH latest_subscription AS (
                 SELECT us.user_id, sp.plan_name,
                        ROW_NUMBER() OVER (PARTITION BY us.user_id ORDER BY us.end_date DESC, us.subscription_id DESC) rn
-                FROM dbo.USER_SUBSCRIPTION us
-                JOIN dbo.SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
+                FROM USER_SUBSCRIPTION us
+                JOIN SUBSCRIPTION_PLAN sp ON sp.plan_id = us.plan_id
                 WHERE us.status = 'Active'
             )
-            INSERT INTO dbo.USER_ANNOUNCEMENT (user_id, announcement_id, is_read, read_at)
-            SELECT u.user_id, :announcementId, 0, NULL
-            FROM dbo.[USER] u
-            JOIN dbo.ROLE r ON r.role_id = u.role_id
+            INSERT INTO USER_ANNOUNCEMENT (user_id, announcement_id, is_read, read_at)
+            SELECT u.user_id, :announcementId, FALSE, NULL
+            FROM \"user\" u
+            JOIN ROLE r ON r.role_id = u.role_id
             LEFT JOIN latest_subscription ls ON ls.user_id = u.user_id AND ls.rn = 1
-            LEFT JOIN dbo.USER_SETTINGS settings ON settings.user_id = u.user_id
+            LEFT JOIN USER_SETTINGS settings ON settings.user_id = u.user_id
             WHERE u.status = 'Active'
-              AND COALESCE(settings.push_notifications, 1) = 1
+              AND COALESCE(settings.push_notifications, TRUE)
             """ + audience, Map.of("announcementId", announcementId));
 
         return Map.of("id", announcementId, "title", title, "body", content, "type", type,
@@ -130,7 +129,7 @@ public class NotificationController {
         }
 
         int updated = jdbc.update("""
-            UPDATE dbo.ANNOUNCEMENT
+            UPDATE ANNOUNCEMENT
             SET title = :title, content = :content, type = :type
             WHERE announcement_id = :announcementId
               AND recipient_group IS NOT NULL
@@ -149,7 +148,7 @@ public class NotificationController {
     public void delete(@PathVariable Integer announcementId) {
         Integer exists = jdbc.queryForObject("""
             SELECT COUNT(1)
-            FROM dbo.ANNOUNCEMENT
+            FROM ANNOUNCEMENT
             WHERE announcement_id = :announcementId
               AND recipient_group IS NOT NULL
             """, new MapSqlParameterSource("announcementId", announcementId), Integer.class);
@@ -158,11 +157,11 @@ public class NotificationController {
         }
 
         jdbc.update("""
-            DELETE FROM dbo.USER_ANNOUNCEMENT
+            DELETE FROM USER_ANNOUNCEMENT
             WHERE announcement_id = :announcementId
             """, new MapSqlParameterSource("announcementId", announcementId));
         jdbc.update("""
-            DELETE FROM dbo.ANNOUNCEMENT
+            DELETE FROM ANNOUNCEMENT
             WHERE announcement_id = :announcementId
             """, new MapSqlParameterSource("announcementId", announcementId));
     }

@@ -39,14 +39,14 @@ export default function Footer() {
                 height: "56px",
                 marginBottom: "16px",
                 objectFit: "contain",
-                filter: isDark ? "invert(1) brightness(1.5)" : "none",
+                filter: isDark ? "invert(1) hue-rotate(180deg) brightness(1.35)" : "none",
                 transition: "filter 0.3s ease",
               }}
             />
           </Link>
           <p
             style={{
-              fontSize: "15px",
+              fontSize: "13px",
               color: isDark ? "#94a3b8" : "#6b6880",
               lineHeight: "1.7",
               margin: "0 0 24px",
@@ -62,7 +62,7 @@ export default function Footer() {
           <div key={group}>
             <div
               style={{
-                fontSize: "17px",
+                fontSize: "14.5px",
                 fontWeight: "800",
                 color: isDark ? "#f8fafc" : "#1a1637",
                 letterSpacing: "1px",
@@ -80,7 +80,7 @@ export default function Footer() {
                   key={link}
                   href="#"
                   style={{
-                    fontSize: "15px",
+                    fontSize: "13px",
                     color: isDark ? "#94a3b8" : "#474554",
                     textDecoration: "none",
                     transition: "color 0.2s ease",
@@ -109,7 +109,7 @@ export default function Footer() {
           borderTop: isDark
             ? "1px solid rgba(255,255,255,0.05)"
             : "1px solid #ece8f5",
-          fontSize: "14px",
+          fontSize: "12.5px",
           color: isDark ? "#64748b" : "#6b6880",
         }}
       >

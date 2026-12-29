@@ -56,7 +56,6 @@ const ResetSuccessPage = lazy(() => import("../pages/auth/ResetSuccessPage"));
 const StudentProfilePage = lazy(() => import("../pages/student/StudentProfilePage"));
 const StudentSettingsPage = lazy(() => import("../pages/student/StudentSettingsPage"));
 const StudentHomePage = lazy(() => import("../pages/student/StudentHomePage"));
-const StudentCoursesPage = lazy(() => import("../pages/student/StudentCoursesPage"));
 const StudentCourseDetailPage = lazy(() => import("../pages/student/StudentCourseDetailPage"));
 const StudentMyCoursesPage = lazy(() => import("../pages/student/StudentMyCoursesPage"));
 const StudentLibraryPage = lazy(() => import("../pages/student/StudentLibraryPage"));
@@ -79,9 +78,13 @@ const AdminPracticeTestManagementPage = lazy(() => import("../pages/admin/AdminP
 const AdminQuestionReviewQueuePage = lazy(() => import("../pages/admin/AdminQuestionReviewQueuePage"));
 const AdminDocumentManagementPage = lazy(() => import("../pages/admin/AdminDocumentManagementPage"));
 const AdminPaymentManagementPage = lazy(() => import("../pages/admin/AdminPaymentManagementPage"));
+const AdminAiConfigPage = lazy(() => import("../pages/admin/AdminAiConfigPage"));
+const AdminStoragePage = lazy(() => import("../pages/admin/AdminStoragePage"));
 const AdminSettingsPage = lazy(() => import("../pages/admin/AdminSettingsPage"));
 const AdminPlanManagementPage = lazy(() => import("../pages/admin/AdminPlanManagementPage"));
-const AdminConversationHistoryPage = lazy(() => import("../pages/admin/AdminConversationHistoryPage"));
+function AdminChatRedirect() {
+  return <Navigate replace to={{ pathname: '/admin/ai-config/chat', search: window.location.search }} />;
+}
 const SharedDocumentViewPage = lazy(() => import("../pages/share/SharedDocumentViewPage"));
 const PaymentResultPage = lazy(() => import("../pages/PaymentResultPage"));
 
@@ -139,7 +142,7 @@ function AppRouter() {
 
         // Home & Courses
         { path: "home", element: <StudentHomePage /> },
-        { path: "courses", element: <StudentCoursesPage /> },
+        { path: "courses", element: <StudentHomePage title="Courses" /> },
         { path: "courses/:courseId", element: <StudentCourseDetailPage /> },
         { path: "my-courses", element: <StudentMyCoursesPage /> },
 
@@ -195,8 +198,12 @@ function AppRouter() {
         { path: "documents", element: <AdminDocumentManagementPage /> },
         { path: "payments", element: <AdminPaymentManagementPage /> },
         { path: "plans", element: <AdminPlanManagementPage /> },
+        { path: "ai-config/:section?", element: <AdminAiConfigPage /> },
+        { path: "ai-tasks", element: <Navigate replace to="/admin/ai-config/tasks" /> },
+        { path: "prompts", element: <Navigate replace to="/admin/ai-config/prompts" /> },
+        { path: "storage", element: <AdminStoragePage /> },
         { path: "settings", element: <AdminSettingsPage /> },
-        { path: "conversations", element: <AdminConversationHistoryPage /> },
+        { path: "conversations", element: <AdminChatRedirect /> },
       ],
     },
 

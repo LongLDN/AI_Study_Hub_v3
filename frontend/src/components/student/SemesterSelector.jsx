@@ -69,7 +69,7 @@ export default function SemesterSelector({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="inline-flex items-center justify-between gap-2.5 w-[210px] px-3.5 py-1.5 rounded-xl text-sm font-medium transition-all duration-200 shadow-sm border border-indigo-500/30 bg-indigo-500/10 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 dark:hover:bg-indigo-900/60 hover:border-indigo-500/50 focus:outline-none"
+        className="inline-flex items-center justify-between gap-2 w-[210px] px-3 min-h-8 py-1.5 rounded-xl text-xs font-medium transition-all duration-200 shadow-sm border border-indigo-500/30 bg-indigo-500/10 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 dark:hover:bg-indigo-900/60 hover:border-indigo-500/50 focus:outline-none"
         title={label}
       >
         <span className="inline-flex items-center gap-2.5 min-w-0">

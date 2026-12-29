@@ -19,7 +19,7 @@ export default function Navbar() {
   const [hovered, setHovered] = useState(null);
 
   return (
-    <nav
+    <nav className="public-nav"
       style={{
         position: "sticky",
         top: 0,
@@ -45,7 +45,7 @@ export default function Navbar() {
           style={{
             height: "52px",
             objectFit: "contain",
-            filter: isDark ? "invert(1)" : "none",
+            filter: isDark ? "invert(1) hue-rotate(180deg) brightness(1.35)" : "none",
             mixBlendMode: isDark ? "screen" : "normal",
             transition: "transform 0.2s ease",
             transform: hovered === "logo" ? "scale(1.03)" : "scale(1)",
@@ -58,9 +58,7 @@ export default function Navbar() {
       {/* Navigation Text Links (Centered) */}
       <div
         style={{
-          position: "absolute",
-          left: "50%",
-          transform: "translateX(-50%)",
+          position: "relative",
           display: "flex",
           alignItems: "center",
           gap: "12px",
@@ -85,7 +83,7 @@ export default function Navbar() {
                   : "transparent",
                 borderRadius: "10px",
                 cursor: "pointer",
-                fontSize: "15px",
+                fontSize: "13px",
                 fontWeight: isActive ? "700" : "500",
                 color: isDark
                   ? isActive || isHovered
@@ -119,10 +117,11 @@ export default function Navbar() {
       </div>
 
       {/* Action Buttons */}
-      <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+      <div className="public-actions" style={{ display: "flex", alignItems: "center", gap: "14px" }}>
         {/* Nút bấm chuyển Dark / Light Mode */}
         <button
           onClick={toggleTheme}
+          aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
           style={{
             display: "flex",
             alignItems: "center",
@@ -144,7 +143,7 @@ export default function Navbar() {
               ? "rgba(99, 82, 229, 0.12)"
               : "rgba(99, 82, 229, 0.06)",
             color: isDark ? "#f8fafc" : "#1e1b4b",
-            fontSize: "14px",
+            fontSize: "12.5px",
             fontWeight: "600",
             cursor: "pointer",
             backdropFilter: "blur(8px)",
@@ -233,7 +232,7 @@ export default function Navbar() {
               : hovered === "login"
               ? "rgba(80, 70, 229, 0.06)"
               : "transparent",
-            fontSize: "15px",
+            fontSize: "13px",
             fontWeight: "600",
             color: isDark ? "#f8fafc" : "#5046e5",
             textDecoration: "none",
@@ -255,7 +254,7 @@ export default function Navbar() {
             borderRadius: "99px",
             background: "linear-gradient(135deg, #6352e5 0%, #4c45e5 100%)",
             color: "#fff",
-            fontSize: "15px",
+            fontSize: "13px",
             fontWeight: "600",
             textDecoration: "none",
             boxShadow: hovered === "cta"

@@ -87,7 +87,7 @@ export default function NotificationPanel({ onClose, onUnreadChange }) {
                 Mark all read
               </button>
             )}
-            <button
+            <button aria-label="Close notifications" title="Close notifications"
               onClick={onClose}
               className="w-7 h-7 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all"
             >

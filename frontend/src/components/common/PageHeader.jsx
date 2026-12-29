@@ -1,6 +1,6 @@
 function PageHeader({ eyebrow, title, description, action }) {
   return (
-    <div className="flex min-h-[64px] items-start justify-between gap-4 mb-6">
+    <div className="flex flex-wrap min-h-[64px] items-start justify-between gap-4 mb-6">
       <div className="min-w-0">
         {eyebrow && (
           <span className="inline-block px-2.5 py-1 bg-indigo-100 text-indigo-700 text-xs font-semibold rounded-lg mb-2">

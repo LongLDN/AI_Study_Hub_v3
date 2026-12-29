@@ -1,11 +1,26 @@
-export default function AdminMetricCard({ item }) {
-  return (
-    <div className="bg-white rounded-xl border border-gray-200 p-5">
-      <p className="text-sm text-gray-500 font-medium">{item.label}</p>
-      <p className="text-2xl font-black text-gray-900 mt-1">{item.value}</p>
-      {item.change && (
-        <p className="text-xs text-gray-400 mt-1">{item.change}</p>
-      )}
-    </div>
+import { Link } from 'react-router-dom';
+
+export default function AdminMetricCard({ label, value, icon: Icon, tone = 'purple', suffix, to, children }) {
+  const content = (
+    <>
+      <div className="admin-metric-head">
+        <span>{label}</span>
+        {Icon && <span className={`admin-metric-icon ${tone}`}><Icon size={17} aria-hidden="true" /></span>}
+      </div>
+      <div className={`admin-metric-value${String(value).length > 8 || suffix ? ' long' : ''}`}>
+        {value}{suffix && <small> {suffix}</small>}
+      </div>
+      {children}
+    </>
   );
+
+  if (to) {
+    return (
+      <Link to={to} className="admin-metric admin-metric-link">
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className="admin-metric">{content}</div>;
 }

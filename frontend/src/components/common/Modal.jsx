@@ -13,10 +13,10 @@ function Modal({ isOpen, title, children, onClose, contentClassName = "" }) {
         role="dialog"
         aria-modal="true"
       >
-        <div className="flex items-start justify-between gap-3 mb-[18px]">
-          <h3 className="m-0 text-[1.05rem] font-bold">{title}</h3>
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <h3 className="m-0 min-w-0 break-words text-base font-bold">{title}</h3>
           <button
-            className="inline-flex items-center justify-center gap-2.5 px-5 py-3 rounded-2xl font-bold cursor-pointer transition-all text-sm bg-white hover:bg-gray-50 text-gray-800 border border-[#e7def8]"
+            className="compact-close rounded-lg cursor-pointer transition-colors bg-white hover:bg-gray-50 text-gray-800 border border-[#e7def8]"
             onClick={onClose}
             type="button"
           >

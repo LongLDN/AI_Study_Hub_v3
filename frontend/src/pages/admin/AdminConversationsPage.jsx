@@ -17,12 +17,12 @@ function formatTime(dateStr) {
 }
 
 const AVATAR_COLORS = [
-  { bg: "#ede9fe", text: "#5b21b6" },
-  { bg: "#dbeafe", text: "#1d4ed8" },
-  { bg: "#dcfce7", text: "#15803d" },
-  { bg: "#fef9c3", text: "#a16207" },
-  { bg: "#ffe4e6", text: "#be123c" },
-  { bg: "#e0f2fe", text: "#0369a1" },
+  { bg: "var(--dark-selected, #ede9fe)", text: "var(--dark-accent, #5b21b6)" },
+  { bg: "var(--dark-info-bg, #dbeafe)", text: "var(--dark-info, #1d4ed8)" },
+  { bg: "var(--dark-success-bg, #dcfce7)", text: "var(--dark-success, #15803d)" },
+  { bg: "var(--dark-warning-bg, #fef9c3)", text: "var(--dark-warning, #a16207)" },
+  { bg: "var(--dark-danger-bg, #ffe4e6)", text: "var(--dark-danger, #be123c)" },
+  { bg: "var(--dark-info-bg, #e0f2fe)", text: "var(--dark-info, #0369a1)" },
 ];
 
 function getAvatarColor(name) {
@@ -101,7 +101,7 @@ export default function AdminConversationsPage() {
         </div>
       </div>
 
-      {error && <div className="conv-error">{error}</div>}
+      {error && <div className="error-message conv-error">{error}</div>}
 
       {/* Split View */}
       <div className="conv-split">

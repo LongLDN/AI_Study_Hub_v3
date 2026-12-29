@@ -42,7 +42,7 @@ public class CommentController {
     public List<Map<String, Object>> getByShare(@PathVariable String shareToken) {
         List<Integer> documentIds = jdbc.queryForList("""
             SELECT document_id
-            FROM dbo.DOCUMENT_SHARE
+            FROM DOCUMENT_SHARE
             WHERE share_token = :shareToken
               AND share_type = 'LINK'
               AND status = 'ACTIVE'
@@ -55,15 +55,15 @@ public class CommentController {
 
     private List<Map<String, Object>> findComments(Integer documentId) {
         return jdbc.queryForList("""
-            SELECT c.comment_id   AS commentId,
-                   c.user_id      AS userId,
-                   c.document_id  AS documentId,
+            SELECT c.comment_id   AS \"commentId\",
+                   c.user_id      AS \"userId\",
+                   c.document_id  AS \"documentId\",
                    c.content,
-                   c.created_at   AS createdAt,
-                   u.full_name    AS fullName,
-                   u.avatar_url   AS avatarUrl
-            FROM dbo.COMMENT c
-            JOIN dbo.[USER] u ON u.user_id = c.user_id
+                   c.created_at   AS \"createdAt\",
+                   u.full_name    AS \"fullName\",
+                   u.avatar_url   AS \"avatarUrl\"
+            FROM COMMENT c
+            JOIN \"user\" u ON u.user_id = c.user_id
             WHERE c.document_id = :documentId
             ORDER BY c.created_at ASC
             """, Map.of("documentId", documentId));
@@ -86,8 +86,8 @@ public class CommentController {
         }
 
         jdbc.update("""
-            INSERT INTO dbo.COMMENT (user_id, document_id, session_type, content, created_at)
-            VALUES (:userId, :documentId, 'COMMENT', :content, GETDATE())
+            INSERT INTO COMMENT (user_id, document_id, session_type, content, created_at)
+            VALUES (:userId, :documentId, 'COMMENT', :content, LOCALTIMESTAMP)
             """, new MapSqlParameterSource()
                 .addValue("userId", userId)
                 .addValue("documentId", documentId)
@@ -95,17 +95,17 @@ public class CommentController {
 
         // Return the newly created comment
         Map<String, Object> created = jdbc.queryForMap("""
-            SELECT TOP 1 c.comment_id AS commentId,
-                   c.user_id      AS userId,
-                   c.document_id  AS documentId,
+            SELECT c.comment_id AS \"commentId\",
+                   c.user_id      AS \"userId\",
+                   c.document_id  AS \"documentId\",
                    c.content,
-                   c.created_at   AS createdAt,
-                   u.full_name    AS fullName,
-                   u.avatar_url   AS avatarUrl
-            FROM dbo.COMMENT c
-            JOIN dbo.[USER] u ON u.user_id = c.user_id
+                   c.created_at   AS \"createdAt\",
+                   u.full_name    AS \"fullName\",
+                   u.avatar_url   AS \"avatarUrl\"
+            FROM COMMENT c
+            JOIN \"user\" u ON u.user_id = c.user_id
             WHERE c.user_id = :userId AND c.document_id = :documentId
-            ORDER BY c.created_at DESC
+            ORDER BY c.created_at DESC LIMIT 1
             """, new MapSqlParameterSource()
                 .addValue("userId", userId)
                 .addValue("documentId", documentId));
@@ -121,7 +121,7 @@ public class CommentController {
     public ResponseEntity<Void> delete(@PathVariable Integer commentId, @RequestParam Integer userId) {
         userId = currentUser.id();
         int rows = jdbc.update("""
-            DELETE FROM dbo.COMMENT WHERE comment_id = :commentId AND user_id = :userId
+            DELETE FROM COMMENT WHERE comment_id = :commentId AND user_id = :userId
             """, new MapSqlParameterSource()
                 .addValue("commentId", commentId)
                 .addValue("userId", userId));
@@ -145,7 +145,7 @@ public class CommentController {
         }
 
         int rows = jdbc.update("""
-            UPDATE dbo.COMMENT
+            UPDATE COMMENT
             SET content = :content
             WHERE comment_id = :commentId AND user_id = :userId
             """, new MapSqlParameterSource()
