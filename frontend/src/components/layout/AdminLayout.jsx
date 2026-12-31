@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { useSidebar, SidebarContext } from '../../hooks/useSidebar';
 import AdminSidebar from './AdminSidebar';
 import AdminTopbar from './AdminTopbar';
+import ThemeStars from '../common/ThemeStars';
 import '../../styles/admin.css';
 
 const narrowScreen = window.matchMedia('(max-width: 900px)');
@@ -28,6 +29,7 @@ function AdminLayout() {
   return (
     <SidebarContext.Provider value={sidebar}>
       <div className="admin-shell">
+        <ThemeStars />
         {mobile ? (
           <dialog
             ref={drawer}

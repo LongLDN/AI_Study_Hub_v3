@@ -196,9 +196,8 @@ html.dark input:-webkit-autofill {
   .public-nav { padding: 0 20px !important; }
   .public-nav > div:first-of-type { gap: 0 !important; }
   .public-nav a { white-space: nowrap; }
-  .public-nav > div a, .public-actions button { padding: 9px 12px !important; }
+  .public-nav > div a { padding: 9px 12px !important; }
   .public-actions { gap: 8px !important; }
-  .public-actions button span { display: none; }
   .public-nav > a img { height: 40px !important; }
 }
 @media (max-width: 900px) {
@@ -230,7 +229,7 @@ button:is([aria-label], [title]):focus-visible {
 
 @media (max-width: 380px) {
   .public-nav { padding-inline: 8px !important; }
-  .public-actions button, .public-nav .public-actions a { padding-inline: 8px !important; }
+  .public-nav .public-actions a { padding-inline: 8px !important; }
   .public-nav > a img { height: 26px !important; }
   .features-page footer > div:first-child { grid-template-columns: 1fr !important; }
 }
@@ -246,6 +245,17 @@ button:is([aria-label], [title]):focus-visible {
 
 .table-error {
   padding: 16px 24px 0;
+}
+
+/* Keep search, account and theme controls within the space beside the student rail. */
+.student-search input { padding: 12px 20px 12px 48px; }
+@media (max-width: 1023px) {
+  .student-tools > button[aria-expanded] > :is(span, svg) { display: none; }
+}
+@media (max-width: 500px) {
+  .student-topbar { flex-direction: column-reverse; gap: 0; padding-block: 0 4px; }
+  .student-search input { padding-block: 5px; }
+  .student-tools { width: 100%; justify-content: space-between; }
 }
 
 .student-main > :is(.p-7, .page-shell) { flex-grow: 1; }

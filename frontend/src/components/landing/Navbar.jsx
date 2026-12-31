@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import logoFull from "../../assets/logos/logo.png";
 import { useTheme } from "../../context/ThemeContext";
+import ThemeToggleButton from "../common/ThemeToggleButton";
 
 const NAV_LINKS = [
   { label: "Features", path: "/features" },
@@ -11,7 +12,7 @@ const NAV_LINKS = [
 
 export default function Navbar() {
   const location = useLocation();
-  const { isDark, toggleTheme } = useTheme();
+  const { isDark } = useTheme();
 
   const activeLabel =
     NAV_LINKS.find((l) => l.path === location.pathname)?.label ?? null;
@@ -117,99 +118,7 @@ export default function Navbar() {
 
       {/* Action Buttons */}
       <div className="public-actions" style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-        {/* Nút bấm chuyển Dark / Light Mode */}
-        <button
-          onClick={toggleTheme}
-          aria-label={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            padding: "8px 18px",
-            borderRadius: "99px",
-            border: isDark
-              ? hovered === "themeToggle"
-                ? "1px solid rgba(129, 140, 248, 0.6)"
-                : "1px solid rgba(255,255,255,0.18)"
-              : hovered === "themeToggle"
-              ? "1px solid rgba(99, 82, 229, 0.5)"
-              : "1px solid rgba(99,82,229,0.25)",
-            background: isDark
-              ? hovered === "themeToggle"
-                ? "rgba(129, 140, 248, 0.15)"
-                : "rgba(255, 255, 255, 0.08)"
-              : hovered === "themeToggle"
-              ? "rgba(99, 82, 229, 0.12)"
-              : "rgba(99, 82, 229, 0.06)",
-            color: isDark ? "#f8fafc" : "#1e1b4b",
-            fontSize: "12.5px",
-            fontWeight: "600",
-            cursor: "pointer",
-            backdropFilter: "blur(8px)",
-            transition: "all 0.25s cubic-bezier(0.4, 0, 0.2, 1)",
-            transform: hovered === "themeToggle" ? "translateY(-2px) scale(1.04)" : "scale(1)",
-            boxShadow: isDark
-              ? hovered === "themeToggle"
-                ? "0 4px 20px rgba(129, 140, 248, 0.35)"
-                : "0 2px 10px rgba(0,0,0,0.3)"
-              : hovered === "themeToggle"
-              ? "0 4px 20px rgba(245, 158, 11, 0.35)"
-              : "0 2px 10px rgba(99,82,229,0.08)",
-          }}
-          onMouseEnter={() => setHovered("themeToggle")}
-          onMouseLeave={() => setHovered(null)}
-          title={`Switch to ${isDark ? "Light" : "Dark"} Mode`}
-        >
-          {isDark ? (
-            <>
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#818cf8"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{
-                  transition: "transform 0.3s ease",
-                  transform: hovered === "themeToggle" ? "rotate(15deg)" : "rotate(0deg)",
-                }}
-              >
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-              </svg>
-              <span>Dark Mode</span>
-            </>
-          ) : (
-            <>
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="#f59e0b"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{
-                  transition: "transform 0.3s ease",
-                  transform: hovered === "themeToggle" ? "rotate(20deg)" : "rotate(0deg)",
-                }}
-              >
-                <circle cx="12" cy="12" r="5" />
-                <line x1="12" y1="1" x2="12" y2="3" />
-                <line x1="12" y1="21" x2="12" y2="23" />
-                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                <line x1="1" y1="12" x2="3" y2="12" />
-                <line x1="21" y1="12" x2="23" y2="12" />
-                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-              </svg>
-              <span>Light Mode</span>
-            </>
-          )}
-        </button>
+        <ThemeToggleButton />
 
         {/* Nút Log in */}
         <Link

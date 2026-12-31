@@ -7,7 +7,7 @@ import { userService } from "../../services/userService";
 import { documentApi, semesterApi } from "../../services/libraryApi";
 import { getDefaultAiUserId } from "../../services/aiChatService";
 import AccountMenu from "./AccountMenu";
-import { useTheme } from "../../context/ThemeContext";
+import ThemeToggleButton from "../common/ThemeToggleButton";
 
 function normalizePlan(plan) {
   const raw = String(plan || "Basic").trim();
@@ -36,14 +36,7 @@ function getCurrentUser() {
 }
 
 const SearchWrapper = ({ children }) => (
-  <div
-    style={{
-      position: "relative",
-      display: "flex",
-      alignItems: "center",
-      width: "480px",
-    }}
-  >
+  <div className="student-search relative flex w-full min-w-0 max-w-[480px] items-center">
     <svg
       style={{
         position: "absolute",
@@ -71,7 +64,7 @@ const SearchWrapper = ({ children }) => (
 
 function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfile }) {
   const topbarClass =
-    "sticky top-0 z-10 flex items-center justify-between gap-5 px-7 py-4 bg-white border-b border-[#f1eff5]";
+    "student-topbar sticky top-0 z-10 flex items-center justify-between gap-2 lg:gap-5 px-2 sm:px-4 lg:px-7 py-4 bg-white border-b border-[#f1eff5]";
 
   const [query, setQuery] = useState("");
   const [showNotifications, setShowNotifications] = useState(false);
@@ -193,7 +186,6 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
             placeholder="Search users, documents, or settings..."
             style={{
               width: "100%",
-              padding: "12px 20px 12px 48px",
               border: "none",
               borderRadius: "9999px",
               backgroundColor: "var(--dark-inset, #f1f3f9)",
@@ -206,6 +198,7 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
         </SearchWrapper>
 
         <div className="flex items-center gap-6">
+          <ThemeToggleButton />
           <NotificationButton />
           <AccountMenu admin name="Admin" role="Super Admin" />
         </div>
@@ -223,7 +216,6 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
           placeholder="Search courses, documents..."
           style={{
             width: "100%",
-            padding: "12px 20px 12px 48px",
             border: "none",
             borderRadius: "9999px",
             backgroundColor: "var(--dark-inset, #f1f3f9)",
@@ -245,16 +237,13 @@ function StudentTopbar({ isAdmin = false, onCourseClick, onFileClick, userProfil
         )}
       </SearchWrapper>
 
-      <div className="flex items-center gap-5" style={{ gap: "16px" }}>
+      <div className="student-tools flex shrink-0 items-center gap-1 sm:gap-2 lg:gap-4">
         <div
+          className="flex items-center gap-1 px-2 py-1.5 sm:gap-2 sm:px-3.5"
           style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
             background: "linear-gradient(135deg, var(--dark-warning-bg, #fff3e0) 0%, var(--dark-warning-bg, #ffe0b2) 100%)",
             border: "1px solid rgba(251, 140, 0, 0.3)",
             color: "var(--dark-warning, #e65100)",
-            padding: "6px 14px",
             borderRadius: "24px",
             fontWeight: "800",
             fontSize: "13px",
@@ -393,47 +382,6 @@ function NotificationButton() {
         />
       )}
     </div>
-  );
-}
-
-function ThemeToggleButton() {
-  const { isDark, toggleTheme } = useTheme();
-  return (
-    <button
-      onClick={toggleTheme}
-      type="button"
-      title={`Switch to ${isDark ? "Light" : "Dark"} mode`}
-      style={{
-        background: "transparent",
-        border: "none",
-        cursor: "pointer",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "6px",
-        borderRadius: "50%",
-        color: isDark ? "#fbbf24" : "#474554",
-        transition: "all 0.2s ease",
-      }}
-    >
-      {isDark ? (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="5" />
-          <line x1="12" y1="1" x2="12" y2="3" />
-          <line x1="12" y1="21" x2="12" y2="23" />
-          <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-          <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-          <line x1="1" y1="12" x2="3" y2="12" />
-          <line x1="21" y1="12" x2="23" y2="12" />
-          <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-          <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-        </svg>
-      ) : (
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--dark-copy, #474554)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-        </svg>
-      )}
-    </button>
   );
 }
 

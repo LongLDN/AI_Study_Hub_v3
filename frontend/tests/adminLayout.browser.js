@@ -25,6 +25,177 @@ const responses = {
   'storage-settings': {provider:'supabase', convertedProvider:'r2', supabaseConfigured:true, r2Configured:true},
   conversations: [chat], 'conversations/1': chat,
 };
+test('Dark mode switch fits all three headers and remembers keyboard and pointer changes', async t => {
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
+  t.after(() => page.close());
+  page.setDefaultTimeout(10000);
+  const base = server.resolvedUrls.local[0];
+  const student = { role: 'STUDENT', userId: 5, majorId: 1, fullName: 'Local Student', streakDays: 365 };
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (!url.href.startsWith(base)) return route.abort();
+    if (!url.pathname.startsWith('/api/')) return route.continue();
+    if (url.pathname === '/api/users/5') return route.fulfill({ json: student });
+    if (url.pathname.startsWith('/api/curricula/')) return route.fulfill({ json: { intakes: [], selected: null } });
+    return route.fulfill({ json: responses[url.pathname.slice('/api/admin/'.length)] ?? [] });
+  });
+  const toggle = page.getByRole('switch', { name: 'Dark mode' });
+  const checkTheme = async dark => {
+    await toggle.waitFor();
+    assert.equal(await toggle.isChecked(), dark);
+    assert.equal(await page.locator('html').getAttribute('data-theme'), dark ? 'dark' : 'light');
+  };
+  for (const [path, role] of [['features', null], ['student/profile', 'STUDENT'], ['admin/dashboard', 'ADMIN']]) {
+    if (role) {
+      await page.evaluate(user => {
+        localStorage.setItem('user', JSON.stringify(user));
+        localStorage.setItem('token', 'local-test');
+      }, { ...student, role });
+    }
+    await page.goto(base + path);
+    await checkTheme(true);
+    assert.equal(new URL(page.url()).pathname, '/' + path);
+    const sky = page.locator('canvas.theme-stars');
+    assert.equal(await sky.count(), 1);
+    await toggle.press('Space');
+    await checkTheme(false);
+    assert.equal(await sky.count(), 1);
+    const glint = page.locator('.day-glint').first();
+    await glint.waitFor({ state: 'attached' });
+    assert.equal(await glint.evaluate(el => getComputedStyle(el).animationName), 'none');
+    assert.equal(await page.locator('canvas.eclipse-transition').count(), 0);
+    await page.reload();
+    await checkTheme(false);
+    for (const width of [1280, 768, 501, 390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const { x, width: size } = await toggle.boundingBox();
+      assert.ok(x >= 0 && x + size <= width, `${path} at ${width}px: switch spans ${x} to ${x+size}`);
+      const overflow = await toggle.evaluate(button => {
+        const header = button.closest('nav, header');
+        return header.scrollWidth - header.clientWidth;
+      });
+      assert.ok(overflow <= 1, `${path} at ${width}px: header overflows by ${overflow}px`);
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await toggle.click();
+    await checkTheme(true);
+    const overlay = page.locator('body > canvas.eclipse-transition');
+    await overlay.waitFor();
+    assert.deepEqual(await overlay.boundingBox(), { x: 0, y: 0, width: 320, height: 800 });
+    assert.equal(await overlay.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+    await overlay.waitFor({ state: 'detached' });
+    assert.equal(await page.getByText('Something went wrong', { exact: true }).count(), 0);
+    if (role === 'STUDENT') await page.getByRole('button', { name: 'Edit profile' }).waitFor();
+    assert.deepEqual(await sky.boundingBox(), { x: 0, y: 0, width: 320, height: 800 });
+    assert.equal(await sky.evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+    assert.ok(await sky.evaluate(el => el.getContext('2d').getImageData(0, 0, el.width, el.height)
+      .data.some((v, i) => i % 4 === 3 && v > 100)));
+    if (process.env.ECLIPSE_SHOTS && role) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.screenshot({ path: process.env.ECLIPSE_SHOTS + '/' + role + '-dark.png', animations: 'disabled' });
+    }
+    await toggle.click();
+    await overlay.waitFor();
+    await overlay.waitFor({ state: 'detached' });
+    await glint.waitFor({ state: 'attached' });
+    assert.equal(await sky.count(), 1);
+    if (process.env.ECLIPSE_SHOTS && role) {
+      await page.screenshot({ path: process.env.ECLIPSE_SHOTS + '/' + role + '-light.png', animations: 'disabled' });
+    }
+    await toggle.click();
+    await overlay.waitFor();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await overlay.waitFor({ state: 'detached' });
+  }
+});
+
+test('Landing stars travel once per toggle, inward for day and outward for night', async t => {
+  const page = await browser.newPage({ reducedMotion: 'no-preference' });
+  t.after(() => page.close());
+  page.setDefaultTimeout(8000);
+  const base = server.resolvedUrls.local[0];
+  await page.route('**/*', route => route.request().url().startsWith(base) ? route.continue() : route.abort());
+  await page.goto(base + 'features');
+  const toggle = page.getByRole('switch', { name: 'Dark mode' });
+  const overlay = page.locator('canvas.eclipse-transition');
+  await toggle.waitFor();
+  assert.equal(await overlay.count(), 0);
+  const now = Date.now();
+  await page.clock.install({ time: now });
+  await page.clock.pauseAt(now + 1000);
+  const litCorners = () => overlay.evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    const w = Math.floor(canvas.width / 5), h = Math.floor(canvas.height / 5);
+    return [0, canvas.width - w].flatMap(x => [0, canvas.height - h].map(y =>
+      ctx.getImageData(x, y, w, h).data.some((v, i) => i % 4 === 3 && v > 20)));
+  });
+  for (const theme of ['light', 'dark']) {
+    await toggle.click();
+    await overlay.waitFor();
+    assert.equal(await overlay.count(), 1);
+    await page.clock.fastForward(90);
+    const startCorners = await litCorners();
+    await page.clock.fastForward(510);
+    if (process.env.ECLIPSE_SHOTS) {
+      await page.screenshot({ path: process.env.ECLIPSE_SHOTS + '/' + theme + '.png' });
+    }
+    await page.clock.fastForward(420);
+    if (process.env.ECLIPSE_SHOTS) {
+      await page.screenshot({ path: process.env.ECLIPSE_SHOTS + '/' + theme + '-sky.png' });
+    }
+    await page.clock.fastForward(430);
+    const endCorners = await litCorners();
+    const [spread, gathered] = theme === 'light' ? [startCorners, endCorners] : [endCorners, startCorners];
+    assert.ok(spread.every(Boolean), 'stars reach all four corners');
+    assert.ok(!gathered[1] && !gathered[3], 'stars stay near the switch at the other end');
+    if (theme === 'light') {
+      await page.clock.fastForward(700);
+      assert.equal(await overlay.count(), 0);
+      const glint = page.locator('.day-glint').first();
+      await glint.waitFor();
+      assert.equal(await glint.evaluate(el => getComputedStyle(el).animationName), 'daylight-glint');
+      if (process.env.ECLIPSE_SHOTS) {
+        await page.screenshot({ path: process.env.ECLIPSE_SHOTS + '/day-stars.png' });
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.screenshot({ path: process.env.ECLIPSE_SHOTS + '/day-mobile.png', animations: 'disabled' });
+        await page.setViewportSize({ width: 1280, height: 720 });
+      }
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.fastForward(100);
+  assert.deepEqual(await overlay.boundingBox(), { x: 0, y: 0, width: 390, height: 844 });
+  await page.clock.fastForward(1000);
+  assert.equal(await overlay.count(), 0);
+  assert.equal(await page.locator('.day-glint').count(), 0);
+  const sky = page.locator('canvas.theme-stars');
+  await sky.waitFor();
+  assert.deepEqual(await sky.boundingBox(), { x: 0, y: 0, width: 390, height: 844 });
+  assert.ok(await sky.evaluate(canvas => {
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    return pixels.some((value, index) => index % 4 === 3 && value > 100);
+  }));
+  if (process.env.ECLIPSE_SHOTS) {
+    await page.screenshot({ path: process.env.ECLIPSE_SHOTS + '/stars-mobile.png', animations: 'disabled' });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.clock.resume();
+  await page.waitForFunction(() => document.querySelector('.theme-stars').width === 1280);
+  if (process.env.ECLIPSE_SHOTS) {
+    await page.screenshot({ path: process.env.ECLIPSE_SHOTS + '/stars-desktop.png', animations: 'disabled' });
+  }
+  await page.locator('.feature-spotlight').first().scrollIntoViewIfNeeded();
+  assert.deepEqual(await sky.boundingBox(), { x: 0, y: 0, width: 1280, height: 800 });
+  await toggle.dblclick();
+  assert.equal(await overlay.count(), 1);
+  assert.equal(await toggle.isChecked(), true);
+  await page.getByRole('link', { name: 'Guide', exact: true }).first().click();
+  await page.waitForURL('**/guide');
+  await overlay.waitFor({ state: 'detached' });
+  await sky.waitFor({ state: 'detached' });
+});
+
 test('Student selects semester at registration and only intake on profile', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());

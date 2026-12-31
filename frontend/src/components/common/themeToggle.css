@@ -1,0 +1,131 @@
+.eclipse-switch {
+  /* One em is the height of the track. Leave a larger target for touch. */
+  font-size: 36px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2.125em;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.eclipse-track {
+  position: relative;
+  width: 100%;
+  height: 1em;
+  border-radius: inherit;
+  background: linear-gradient(110deg, #c7c9d2, #eee5d5 51%, #fff1c7);
+  box-shadow: inset .065em .09em .16em #3a354755, inset -.06em -.1em .12em #fff9,
+    0 0 0 1px #665a7533, 0 .055em .14em #44324520;
+  transition: box-shadow .45s, transform .2s;
+}
+
+.eclipse-track::before,
+.eclipse-stars,
+.eclipse-moon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity .55s ease;
+}
+
+.eclipse-track::before {
+  background: linear-gradient(120deg, #090c1a, #202643 62%, #333044);
+  box-shadow: inset .05em .07em .15em #010411c9;
+}
+
+.eclipse-stars {
+  color: #f3f5ff;
+  filter: drop-shadow(0 0 .055em #a7bcff);
+}
+
+.eclipse-sun, .eclipse-moon {
+  position: absolute;
+  border-radius: 50%;
+  aspect-ratio: 1;
+}
+
+.eclipse-sun {
+  top: .08em;
+  right: .08em;
+  width: .84em;
+  background: radial-gradient(circle, #fffef1 12%, #fff7bc 55%, #ffca57 92%);
+  box-shadow: inset 0 0 .11em #ffb123, 0 0 .12em #ffba3b, 0 0 .48em .07em #ffce6599;
+  transition: box-shadow .55s, filter .55s;
+}
+
+.eclipse-moon {
+  top: .055em;
+  left: .055em;
+  width: .89em;
+  background: #b1b0b5 url("../../assets/images/eclipse-moon.svg") center / cover;
+  box-shadow: .06em .06em .15em #493d4659, -.02em -.01em .07em #413b4d42;
+  transition: transform .66s cubic-bezier(.55, .05, .16, 1), box-shadow .56s;
+}
+
+.eclipse-moon::after {
+  background: radial-gradient(circle at 33% 28%, #202438eb, #060811fa 72%);
+  box-shadow: inset 0 0 .08em #fff5;
+}
+
+.eclipse-switch[aria-checked="true"] .eclipse-track {
+  box-shadow: 0 0 0 1px #b4bcff55, 0 .05em .1em #02041566;
+}
+
+.eclipse-switch[aria-checked="true"] .eclipse-track::before,
+.eclipse-switch[aria-checked="true"] .eclipse-stars,
+.eclipse-switch[aria-checked="true"] .eclipse-moon::after {
+  opacity: 1;
+}
+
+.eclipse-switch[aria-checked="true"] .eclipse-sun {
+  filter: brightness(.9) saturate(2);
+  box-shadow: 0 0 .12em #fff9da, 0 0 .45em .09em #ffdfb15c;
+}
+
+.eclipse-switch[aria-checked="true"] .eclipse-moon {
+  transform: translateX(1.125em);
+  box-shadow: 0 0 .025em .032em #fff9e5, 0 0 .14em .05em #fff1ceab;
+}
+
+.eclipse-transition {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 10000;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .eclipse-switch:hover .eclipse-track { transform: scale(1.05); }
+}
+
+.eclipse-switch:active .eclipse-track { transform: scale(.95); }
+
+@media (max-width: 640px) {
+  .eclipse-switch { font-size: 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eclipse-switch *, .eclipse-switch *::before, .eclipse-switch *::after {
+    transition: none;
+  }
+  .eclipse-switch:is(:hover, :active) .eclipse-track { transform: none; }
+}
+
+@media (forced-colors: active) {
+  .eclipse-track { border: 1px solid ButtonText; }
+  .eclipse-moon { background: ButtonText; }
+  .eclipse-sun, .eclipse-stars, .eclipse-moon::after { display: none; }
+}

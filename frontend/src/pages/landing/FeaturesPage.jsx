@@ -17,6 +17,7 @@ import {
   Network,
 } from "lucide-react";
 import Navbar from "../../components/landing/Navbar";
+import ThemeStars from "../../components/common/ThemeStars";
 import Footer from "../../components/landing/Footer";
 import { useTheme } from "../../context/ThemeContext";
 
@@ -280,7 +281,7 @@ function FeatureCard({ icon: Icon, title, description, tags, delay = 0, classNam
 // ── Features Section (Theme Responsive) ──
 function Features({ isDark }) {
   return (
-    <section className={`py-10 md:py-14 px-6 lg:px-8 ${isDark ? "bg-slate-950" : "bg-slate-50/70"}`}>
+    <section className="py-10 md:py-14 px-6 lg:px-8">
       <div className="max-w-7xl mx-auto relative isolate">
         {/* Glow */}
         <div className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full blur-[120px] -z-10 pointer-events-none ${
@@ -367,7 +368,7 @@ function Features({ isDark }) {
 function CTABanner({ isDark }) {
   const reduceMotion = useReducedMotion();
   return (
-    <section className={`py-10 md:py-14 px-6 lg:px-8 ${isDark ? "bg-slate-950" : "bg-slate-50"}`}>
+    <section className="py-10 md:py-14 px-6 lg:px-8">
       <div className="max-w-6xl mx-auto">
         <motion.div
           initial="hidden"
@@ -432,9 +433,10 @@ export default function FeaturesPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className={`features-page min-h-screen selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors duration-300 ${
+      <div className={`features-page isolate min-h-screen selection:bg-indigo-500/30 selection:text-indigo-200 transition-colors duration-300 ${
         isDark ? "bg-slate-950 text-slate-100" : "bg-slate-50 text-slate-800"
       }`}>
+        <ThemeStars />
         <Navbar />
         <main>
           <Hero isDark={isDark} />

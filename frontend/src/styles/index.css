@@ -182,8 +182,7 @@ img { max-width: 100%; display: block; }
 .ai-tutor-shell {
   background:
     radial-gradient(circle at 48% 14%, rgba(124, 58, 237, 0.12), transparent 28%),
-    radial-gradient(circle at 84% 72%, rgba(99, 102, 241, 0.10), transparent 30%),
-    linear-gradient(135deg, var(--color-surface) 0%, var(--dark-inset, #fbfaff) 48%, var(--dark-selected, #f3f0ff) 100%) !important;
+    radial-gradient(circle at 84% 72%, rgba(99, 102, 241, 0.10), transparent 30%) !important;
 }
 
 .ai-tutor-main {

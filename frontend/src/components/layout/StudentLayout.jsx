@@ -4,6 +4,7 @@ import { useSidebar, SidebarContext } from "../../hooks/useSidebar";
 import ErrorBoundary from "../common/ErrorBoundary";
 import StudentSidebar from "./StudentSidebar";
 import StudentTopbar from "./StudentTopbar";
+import ThemeStars from "../common/ThemeStars";
 import MajorOnboardingModal from "../student/MajorOnboardingModal";
 import { useHistory, HistoryContext } from "../../hooks/useHistory";
 import { userService } from "../../services/userService";
@@ -21,7 +22,8 @@ function StudentLayout() {
     return () => query.removeEventListener("change", resize);
   }, []);
   const [expanded, setExpanded] = useState(false);
-  const navigation = narrow && pathname.startsWith("/student/ai-tutor")
+  useEffect(() => setExpanded(false), [pathname, narrow]);
+  const navigation = narrow
     ? { ...sidebar, collapsed: !expanded, toggle: () => setExpanded(value => !value) }
     : sidebar;
 
@@ -96,14 +98,15 @@ function StudentLayout() {
     <SidebarContext.Provider value={navigation}>
       <HistoryContext.Provider value={{ addToHistory }}>
         <div
-          className="min-h-screen grid bg-slate-50 dark:bg-slate-950 transition-colors duration-300"
+          className="student-shell min-h-screen grid bg-slate-50 dark:bg-slate-950 transition-colors duration-300"
           style={{
-            gridTemplateColumns: navigation.collapsed ? "60px 1fr" : "234px 1fr",
+            gridTemplateColumns: narrow || navigation.collapsed ? "60px 1fr" : "234px 1fr",
           }}
         >
+          <ThemeStars />
           <div
             className="sticky top-0 h-screen overflow-hidden transition-[width] duration-200"
-            style={{ padding: 0, background: "transparent", border: "none" }}
+            style={{ width: narrow && expanded ? 234 : "100%", zIndex: narrow && expanded ? 20 : undefined }}
           >
             <StudentSidebar
               history={history}
@@ -118,7 +121,7 @@ function StudentLayout() {
               onFileClick={handleFileClick}
               userProfile={userProfile}
             />
-            <main className="student-main p-0 bg-slate-50 dark:bg-slate-950 flex-1 flex flex-col transition-colors">
+            <main className="student-main p-0 flex-1 flex flex-col transition-colors">
               <ErrorBoundary resetKey={pathname}>
                 <Outlet context={{ selectedMajorId, setSelectedMajorId, userProfile }} />
               </ErrorBoundary>
