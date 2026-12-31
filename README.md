@@ -2,7 +2,7 @@
 
 Sinh viên tổ chức tài liệu theo môn học, đọc bản tóm tắt, hỏi AI và luyện tập bằng đề tạo từ học liệu. Quản trị viên duyệt nội dung công khai, quản lý tài khoản, gói dịch vụ, thanh toán và cấu hình AI.
 
-**[Cài đặt lần đầu](#setup)** · **[Chạy lại dự án](#run)** · **[Kiểm thử](#tests)**
+**[Cài đặt lần đầu](#setup)** · **[Chạy lại dự án](#run)** · **[Kiểm thử](#tests)** · **[Giấy phép](#license)**
 
 ## Tài liệu nghiệp vụ
 
@@ -14,6 +14,8 @@ Sinh viên tổ chức tài liệu theo môn học, đọc bản tóm tắt, h�
 Hai tài liệu dùng sơ đồ Mermaid để mô tả đường đi của yêu cầu từ giao diện đến API và các bảng dữ liệu. Mở bằng trình xem Markdown hỗ trợ Mermaid để hiển thị sơ đồ.
 
 ## Kiến trúc và mã nguồn
+
+Xem [Cấu trúc code và luồng chạy](docs/CAU_TRUC_CODE.md) để tra vai trò từng lớp và lần theo đăng nhập, chat AI, tải tài liệu, tạo đề và nộp bài.
 
 ![Kiến trúc AI Study Hub](docs/kien-truc.svg)
 
@@ -140,3 +142,13 @@ Chạy từng lệnh trong thư mục tương ứng sau khi cài các thư việ
 Để kiểm tra liên thông, dùng [kịch bản sinh viên](docs/NGHIEP_VU_STUDENT.md#kiem-tra) và [kịch bản quản trị viên ở mục 8](docs/NGHIEP_VU_ADMIN.md). Ví dụ, sinh viên gửi tài liệu chờ duyệt, quản trị viên phê duyệt rồi sinh viên kiểm tra lại trạng thái công khai.
 
 Khi đóng gói mã nguồn, giữ các tệp mẫu cấu hình và script SQL. Loại trừ `.env`, `logs/`, `node_modules/`, `.venv/`, `target/` và `dist/`.
+
+<a id="license"></a>
+## Giấy phép
+
+Mã nguồn do dự án AI Study Hub phát triển được cấp phép theo [PolyForm Noncommercial License 1.0.0](LICENSE). Bạn có thể tải, chạy, chỉnh sửa và chia sẻ mã nguồn cho các mục đích phi thương mại như tự học hoặc làm đồ án.
+
+- **Khi chia sẻ** toàn bộ hoặc một phần mã nguồn, kể cả bản đã sửa, bạn phải gửi kèm [giấy phép](LICENSE) hoặc [đường dẫn đến điều khoản](https://polyformproject.org/licenses/noncommercial/1.0.0) và giữ lại mọi dòng bắt đầu bằng `Required Notice:` nếu có.
+- **Khi dùng cho mục đích thương mại** ngoài phạm vi giấy phép, bạn cần xin phép riêng từ chủ sở hữu quyền tác giả. Mục `Noncommercial Organizations` quy định quyền sử dụng của các cơ sở giáo dục và một số tổ chức khác, bất kể nguồn tài trợ.
+
+Các thư viện và tài nguyên của bên thứ ba vẫn áp dụng giấy phép riêng, chẳng hạn như [giấy phép MIT của bộ biểu tượng nhà cung cấp AI](frontend/src/assets/ai-providers/LICENSE.txt).
