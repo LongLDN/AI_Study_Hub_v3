@@ -525,6 +525,7 @@ export default function StudentSharedWithMePage() {
                     <div className="flex justify-center border-l border-gray-200 self-stretch">
                       <SharedDocumentActionMenu
                         onOpen={() => handleOpenDocument(item)}
+                        onAskTutor={() => navigate("/student/ai-tutor", { state: { sharedFileId: item.documentId } })}
                         onRemove={() => setRemoveTarget(item)}
                       />
                     </div>

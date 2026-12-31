@@ -1,10 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 
-// Menu 3 chấm dành riêng cho trang "Shared with me" — KHÁC DocumentActionMenu
-// (Edit/Share/Delete) vì người xem ở đây không phải owner, chỉ có 2 quyền:
-// Open (xem) và Remove (tự gỡ mình khỏi danh sách share, không ảnh hưởng
-// owner/người khác — xem giải thích ở DocumentService.revokeUserShare).
-export default function SharedDocumentActionMenu({ onOpen, onRemove }) {
+import { MessageCircle } from "lucide-react";
+
+export default function SharedDocumentActionMenu({ onOpen, onAskTutor, onRemove }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
 
@@ -52,6 +50,16 @@ export default function SharedDocumentActionMenu({ onOpen, onRemove }) {
             Open
           </button>
 
+          <button
+            onClick={() => {
+              setOpen(false);
+              onAskTutor();
+            }}
+            className="w-full flex items-center gap-2.5 px-4 py-3 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+          >
+            <MessageCircle size={14} aria-hidden="true" />
+            Ask AI Tutor
+          </button>
           <div className="h-px bg-gray-100 mx-3" />
 
           <button

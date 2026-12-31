@@ -6,8 +6,8 @@ import ChatMessage from '../../components/student/chat/ChatMessage';
 import ChatInput from '../../components/student/chat/ChatInput';
 import Modal from '../../components/common/Modal';
 import { askAiChat, deleteAiChatSession, getDefaultAiUserId, listAiChatMessages, listAiChatSessions } from '../../services/aiChatService';
-import { documentApi, libraryApi } from '../../services/libraryApi';
-import { mergeLibraryCourses } from '../../utils/libraryCourses';
+import { documentApi } from '../../services/libraryApi';
+import useTutorLibrary, { getCourseSubjectIds, tutorDocument } from '../../components/student/chat/useTutorLibrary';
 import { API_BASE_URL } from '../../config/api';
 
 function documentFileUrl(documentId, action) {
@@ -104,22 +104,15 @@ function getBackendSessionId(response) {
   return response?.sessionId ?? response?.session_id ?? null;
 }
 
-function getPrimarySources(sources = []) {
-  if (!Array.isArray(sources) || sources.length === 0) return [];
-
-  const primarySource = sources.find(source => {
-    if (!source || typeof source === 'string') return false;
-    return Boolean(source.primary || source.isPrimary || source.is_primary)
-      || Number(source.rank) === 1
-      || Number(source.sourceRank) === 1
-      || Number(source.source_rank) === 1;
-  });
-
-  return [primarySource || sources[0]];
-}
-
-function getBackendSources(response) {
-  return getPrimarySources(Array.isArray(response?.sources) ? response.sources : []);
+function readTutorSelection(history) {
+  const lastQuestion = history.findLast(message => message.role === 'user');
+  try {
+    const saved = JSON.parse(lastQuestion?.sourcesJson ?? lastQuestion?.sources_json ?? 'null');
+    if (Array.isArray(saved?.documentIds) && Array.isArray(saved?.subjectIds)) return saved;
+  } catch {
+    // Older conversations store only the session's primary file.
+  }
+  return null;
 }
 
 function isReferencedDocumentQuestion(text = '') {
@@ -167,7 +160,7 @@ function getMessageSourceNames(message) {
 }
 
 function createBackendAiMessage(id, response) {
-  const sources = getBackendSources(response);
+  const sources = parseMessageSources(response);
   return {
     id,
     role: 'assistant',
@@ -178,10 +171,6 @@ function createBackendAiMessage(id, response) {
   };
 }
 
-function getSelectedSubjectId(courses = []) {
-  const selected = courses.find(course => Number.isFinite(Number(course.subjectId)));
-  return selected ? Number(selected.subjectId) : null;
-}
 
 function getSelectedDocumentIds(documents = []) {
   return documents
@@ -189,48 +178,6 @@ function getSelectedDocumentIds(documents = []) {
     .filter(Number.isFinite);
 }
 
-function mergeDocuments(...documentLists) {
-  const documentsById = new Map();
-  documentLists.flat().forEach(doc => {
-    const documentId = Number(doc?.documentId ?? doc?.document_id ?? doc?.id);
-    if (Number.isFinite(documentId)) {
-      documentsById.set(documentId, {
-        ...doc,
-        documentId,
-        subjectId: doc.subjectId ?? doc.subject_id ?? doc.documentSubjectId ?? doc.document_subject_id,
-        documentName: doc.documentName ?? doc.document_name ?? doc.name ?? doc.fileName
-      });
-    }
-  });
-  return [...documentsById.values()];
-}
-
-function getCourseSubjectIds(courses = []) {
-  return courses
-    .flatMap(course => Array.isArray(course.subjectIds) && course.subjectIds.length
-      ? course.subjectIds
-      : [course.subjectId ?? course.id])
-    .map(Number)
-    .filter(Number.isFinite);
-}
-
-function filterDocumentsBySubjectIds(documents = [], subjectIds = []) {
-  const subjectIdSet = new Set(subjectIds.map(Number).filter(Number.isFinite));
-  if (subjectIdSet.size === 0) return [];
-  return documents.filter(document => subjectIdSet.has(Number(document.subjectId ?? document.subject_id)));
-}
-
-function getCourseDocuments(courses = []) {
-  return mergeDocuments(...courses.map(course => {
-    const subjectId = course.subjectId ?? course.id;
-    return Array.isArray(course.documents)
-      ? course.documents.map(document => ({
-          ...document,
-          subjectId: document.subjectId ?? document.subject_id ?? subjectId
-        }))
-      : [];
-  }));
-}
 
 function createErrorAiMessage(id, error) {
   const rawMessage = error?.message || '';
@@ -296,7 +243,7 @@ function mapBackendSessionToThread(session) {
 }
 
 function mapBackendMessageToMessage(message) {
-  const backendSources = getPrimarySources(parseMessageSources(message));
+  const backendSources = message.role === 'user' ? [] : parseMessageSources(message);
   return {
     id: message?.messageId ?? message?.message_id ?? `${message?.session_id || 'session'}-${message?.created_at || Date.now()}`,
     role: message?.role || 'assistant',
@@ -316,6 +263,7 @@ function StudentAIChatPage() {
   const initialCourses = !chatId ? location.state?.selectedCourses || [] : [];
   const initialMessageIdRef = useRef(Date.now());
   const handledInitialMessageKeyRef = useRef(null);
+  const [historySelection, setHistorySelection] = useState(null);
   const localThreadMessagesRef = useRef(null);
   const historyLoadRequestIdRef = useRef(0);
   const chatRequestIdRef = useRef(0);
@@ -335,13 +283,9 @@ function StudentAIChatPage() {
     return Number.isFinite(numericChatId) && numericChatId > 0 ? numericChatId : null;
   });
   const [recentError, setRecentError] = useState('');
-  const [libraryCourses, setLibraryCourses] = useState([]);
-  const [libraryCoursesError, setLibraryCoursesError] = useState('');
-  const [libraryDocuments, setLibraryDocuments] = useState([]);
-  const [selectedSubjectDocuments, setSelectedSubjectDocuments] = useState([]);
-  const [libraryDocumentsLoading, setLibraryDocumentsLoading] = useState(false);
-  const [libraryDocumentsError, setLibraryDocumentsError] = useState('');
   const [selectedCourses, setSelectedCourses] = useState(initialCourses);
+  const { libraryCourses, libraryCoursesError, libraryDocuments, selectedSubjectDocuments, catalogReady,
+    libraryDocumentsLoading, libraryDocumentsError } = useTutorLibrary(selectedCourses);
   const [selectedDocuments, setSelectedDocuments] = useState(() => !chatId ? location.state?.selectedDocuments || [] : []);
   const [highlightedMessageId, setHighlightedMessageId] = useState(null);
   const [selectedSource, setSelectedSource] = useState(null);
@@ -369,6 +313,7 @@ function StudentAIChatPage() {
     historyLoadRequestIdRef.current = requestId;
 
     window.scrollTo({ top: 0, left: 0 });
+    setHistorySelection(null);
     setActiveSessionId(numericSessionId);
     setSelectedCourses([]);
     setSelectedDocuments([]);
@@ -380,6 +325,7 @@ function StudentAIChatPage() {
       .then(history => {
         if (historyLoadRequestIdRef.current !== requestId) return;
 
+        setHistorySelection({ sessionId: numericSessionId, saved: readTutorSelection(Array.isArray(history) ? history : []) });
         const nextMessages = (Array.isArray(history) ? history : [])
           .map(mapBackendMessageToMessage)
           .filter(message => message.content.trim());
@@ -457,16 +403,14 @@ function StudentAIChatPage() {
     localThreadMessagesRef.current = nextMessages;
 
     const targetDocumentIds = getSelectedDocumentIds(documents || []);
-    const targetDocumentId = targetDocumentIds.length === 1 ? targetDocumentIds[0] : null;
 
     askAiChat({
       userId: getDefaultAiUserId(),
       sessionId: null,
-      subjectId: getSelectedSubjectId(courses),
-      documentId: targetDocumentId,
+      subjectIds: getCourseSubjectIds(courses),
       documentIds: targetDocumentIds,
       message: cleanText,
-      topK: documents && documents.length > 0 ? 1 : 3
+      topK: 3
     })
       .then(response => {
         if (chatRequestIdRef.current !== requestId) return;
@@ -504,153 +448,33 @@ function StudentAIChatPage() {
     refreshRecentThreads();
   }, [refreshRecentThreads]);
 
+  // Restore explicit selections once. Older chats only recorded a single session file.
+  const savedFileId = localThreads.find(thread => Number(thread.id) === activeSessionId)?.documentId;
   useEffect(() => {
-    const userId = getDefaultAiUserId();
-    libraryApi.getOverview(userId)
-      .then(overview => {
-        const semesters = Array.isArray(overview?.semesters) ? overview.semesters : [];
-        const courses = semesters.flatMap(semester => {
-          const subjects = Array.isArray(semester.subjects) ? semester.subjects : [];
-          return subjects
-            .map(subject => {
-              const documents = Array.isArray(subject.documents) ? subject.documents : [];
-              const documentCount = Math.max(Number(subject.documentCount || 0), documents.length);
-              return {
-                id: subject.subjectId,
-                subjectId: subject.subjectId,
-                code: subject.subjectCode || subject.subjectName,
-                name: subject.subjectName,
-                semester: semester.semesterName,
-                documentCount,
-                documents
-              };
-            })
-            .filter(subject => subject.documentCount > 0);
-        });
-        setLibraryCourses(mergeLibraryCourses(courses));
-        setLibraryCoursesError('');
-      })
-      .catch(error => {
-        setLibraryCourses([]);
-        setLibraryCoursesError(error?.message || 'Cannot load subjects from library.');
-      });
-  }, []);
-
-  useEffect(() => {
-    const userId = getDefaultAiUserId();
-    Promise.all([
-      documentApi.getByUser(userId).catch(() => []),
-      documentApi.getSharedWithMe().catch(() => [])
-    ])
-      .then(([ownDocuments, sharedDocuments]) => {
-        const normalizedShared = (Array.isArray(sharedDocuments) ? sharedDocuments : []).map(item => ({
-          ...item,
-          documentId: item.documentId,
-          subjectId: item.subjectId ?? item.subject_id ?? item.documentSubjectId ?? item.document_subject_id,
-          documentName: item.documentName,
-          title: item.documentTitle || item.title || item.documentName
-        }));
-        setLibraryDocuments(mergeDocuments(
-          Array.isArray(ownDocuments) ? ownDocuments : [],
-          normalizedShared
-        ));
-      })
-      .catch(() => {
-        setLibraryDocuments([]);
-      });
-  }, []);
-
-  useEffect(() => {
-    const subjectIds = getCourseSubjectIds(selectedCourses);
-    if (subjectIds.length === 0) {
-      setSelectedSubjectDocuments([]);
-      setLibraryDocumentsLoading(false);
-      setLibraryDocumentsError('');
+    if (!historySelection || historySelection.sessionId !== activeSessionId || !catalogReady) return;
+    if (selectedCourses.length || selectedDocuments.length) {
+      setHistorySelection(null);
       return;
     }
-
-    let cancelled = false;
-    const embeddedCourseDocuments = getCourseDocuments(selectedCourses);
-    setSelectedSubjectDocuments(mergeDocuments(
-      embeddedCourseDocuments,
-      filterDocumentsBySubjectIds(libraryDocuments, subjectIds)
-    ));
-    setLibraryDocumentsLoading(true);
-    setLibraryDocumentsError('');
-
-    const userId = getDefaultAiUserId();
-    Promise.all([
-      documentApi.getByUser(userId).catch(error => ({ error })),
-      documentApi.getSharedWithMe().catch(() => []),
-      ...subjectIds.map(subjectId => documentApi.getBySubject(subjectId).catch(error => ({ error })))
-    ])
-      .then(([ownDocumentsResult, sharedDocumentsResult, ...subjectResults]) => {
-        if (cancelled) return;
-        const results = [ownDocumentsResult, sharedDocumentsResult, ...subjectResults];
-        const failed = results.find(result => result && !Array.isArray(result) && result.error);
-        const ownSubjectDocuments = Array.isArray(ownDocumentsResult)
-          ? filterDocumentsBySubjectIds(ownDocumentsResult, subjectIds)
-          : [];
-        const sharedSubjectDocuments = Array.isArray(sharedDocumentsResult)
-          ? filterDocumentsBySubjectIds(sharedDocumentsResult, subjectIds)
-          : [];
-        const subjectDocuments = subjectResults.flatMap(result => Array.isArray(result) ? result : []);
-        const nextSubjectDocuments = mergeDocuments(
-          embeddedCourseDocuments,
-          ownSubjectDocuments,
-          sharedSubjectDocuments,
-          subjectDocuments
-        );
-        setSelectedSubjectDocuments(nextSubjectDocuments);
-        setLibraryDocuments(prev => mergeDocuments(prev, nextSubjectDocuments));
-        setLibraryDocumentsError(failed ? 'Could not load some documents for the selected subject.' : '');
-      })
-      .catch(error => {
-        if (cancelled) return;
-        setLibraryDocumentsError(error?.message || 'Could not load documents for the selected subject.');
-      })
-      .finally(() => {
-        if (!cancelled) setLibraryDocumentsLoading(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedCourses]);
-
-  useEffect(() => {
-    const subjectIds = getCourseSubjectIds(selectedCourses);
-    if (subjectIds.length === 0) return;
-
-    const knownSubjectDocuments = filterDocumentsBySubjectIds(libraryDocuments, subjectIds);
-    if (knownSubjectDocuments.length > 0) {
-      setSelectedSubjectDocuments(prev => mergeDocuments(prev, knownSubjectDocuments));
-    }
-  }, [libraryDocuments, selectedCourses]);
-
-  // Auto-restore selected document and course for the active session
-  useEffect(() => {
-    if (!activeSessionId) return;
-    const thread = localThreads.find(t => Number(t.id) === Number(activeSessionId));
-    if (!thread || !thread.documentId) return;
-
-    const documentId = Number(thread.documentId);
-    const document = libraryDocuments.find(d => Number(d.documentId ?? d.document_id) === documentId);
-    if (document) {
-      setSelectedDocuments(prev => {
-        const hasDoc = prev.some(d => Number(d.documentId ?? d.document_id) === documentId);
-        return hasDoc ? prev : [document];
-      });
-      const courseSubjectId = Number(document.subjectId ?? document.subject_id);
-      const course = libraryCourses.find(c => Number(c.subjectId ?? c.id) === courseSubjectId);
-      if (course) {
-        setSelectedCourses(prev => {
-          const hasCourse = prev.some(c => c.code === course.code);
-          return hasCourse ? prev : [course];
-        });
-      }
-    }
-  }, [activeSessionId, localThreads, libraryDocuments, libraryCourses]);
+    const { saved } = historySelection;
+    if (!saved && !savedFileId) return;
+    let active = true;
+    const fileIds = saved?.documentIds ?? [Number(savedFileId)];
+    Promise.all(fileIds.map(async id => {
+      const known = libraryDocuments.find(doc => doc.documentId === id);
+      if (known) return known;
+      const data = await documentApi.getById(id).catch(() => null);
+      return tutorDocument(data, getDefaultAiUserId());
+    })).then(results => {
+      if (!active) return;
+      const files = results.filter(Boolean);
+      const subjects = new Set([...(saved?.subjectIds || []), ...files.map(file => file.subjectId)]);
+      setSelectedDocuments(files);
+      setSelectedCourses(libraryCourses.filter(course => course.subjectIds.some(id => subjects.has(id))));
+      setHistorySelection(null);
+    });
+    return () => { active = false; };
+  }, [activeSessionId, historySelection, savedFileId, catalogReady, libraryCourses, libraryDocuments, selectedCourses, selectedDocuments]);
 
   useEffect(() => {
     const documentId = getSourceDocumentId(selectedSource);
@@ -780,7 +604,7 @@ function StudentAIChatPage() {
     const userMessageId = Date.now();
     const pendingResponseId = userMessageId + 1;
     const currentMessages = localThreadMessagesRef.current || messages;
-    const referencedDocumentId = isReferencedDocumentQuestion(text)
+    const referencedDocumentId = !selectedCourses.length && !selectedDocuments.length && isReferencedDocumentQuestion(text)
       ? getLatestSourceDocumentId(currentMessages)
       : null;
     const newMessage = {
@@ -797,16 +621,14 @@ function StudentAIChatPage() {
     });
 
     const targetDocumentIds = referencedDocumentId ? [referencedDocumentId] : getSelectedDocumentIds(selectedDocuments);
-    const targetDocumentId = targetDocumentIds.length === 1 ? targetDocumentIds[0] : null;
 
     askAiChat({
       userId: getDefaultAiUserId(),
       sessionId: activeSessionId,
-      subjectId: getSelectedSubjectId(selectedCourses),
-      documentId: targetDocumentId,
+      subjectIds: getCourseSubjectIds(selectedCourses),
       documentIds: targetDocumentIds,
       message: text,
-      topK: referencedDocumentId || selectedDocuments.length > 0 ? 1 : 3
+      topK: 3
     })
       .then(response => {
         const backendSessionId = getBackendSessionId(response);
@@ -863,7 +685,7 @@ function StudentAIChatPage() {
     const documentId = Number(document.documentId ?? document.document_id);
     if (!Number.isFinite(documentId)) return;
     setSelectedDocuments(prev => (
-      prev.some(item => Number(item.documentId ?? item.document_id) === documentId) ? prev : [document]
+      prev.some(item => Number(item.documentId ?? item.document_id) === documentId) ? prev : [...prev, document]
     ));
   };
 
@@ -934,7 +756,7 @@ function StudentAIChatPage() {
         showCourseFolders={Boolean(courseFolder)}
         courseFolder={courseFolder}
       />
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '0 40px', overflow: 'hidden' }}>
+      <div className="ai-chat-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '0 40px', overflow: 'hidden' }}>
         <main style={{ flex: 1, overflowY: 'auto', padding: '40px 0' }}>
           <div style={{ maxWidth: '800px', margin: '0 auto' }}>
             {messages.map((msg) => (

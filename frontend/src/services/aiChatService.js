@@ -50,12 +50,13 @@ export function getDefaultAiUserId() {
   return readStoredUserId();
 }
 
-export function askAiChat({ sessionId, message, subjectId, documentIds, topK = 3 }) {
+export function askAiChat({ sessionId, message, subjectIds = [], documentIds, topK = 3 }) {
   return requestJson('/api/chat/ask', {
     method: 'POST',
     body: JSON.stringify({
       sessionId: sessionId || null,
-      subjectId: subjectId || null,
+      subjectId: subjectIds[0] ?? null,
+      subjectIds,
       documentIds: documentIds || [],
       message,
       topK

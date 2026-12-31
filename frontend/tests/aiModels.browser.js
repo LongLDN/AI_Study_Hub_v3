@@ -37,6 +37,194 @@ async function open(t, role, path, api) {
   return page;
 }
 
+test('Tutor picker keeps Close below the topbar when document focus opens', async t => {
+  const subjects = Array.from({ length: 16 }, (_, i) => ({
+    subjectId: i + 1, subjectCode: 'CS' + (101 + i), subjectName: 'Course ' + i, documentCount: 12
+  }));
+  const page = await open(t, 'STUDENT', 'student/ai-tutor', url => {
+    if (url === '/api/library/users/20') return { semesters: [{ semesterName: 'Semester 1', subjects }] };
+    if (url === '/api/documents/user/20') return Array.from({ length: 12 }, (_, i) => ({
+      userId: 20, visibilityStatus: 'PRIVATE', subjectId: 1, documentId: i + 1,
+      documentName: i === 10 ? 'Review ' + 'chapter '.repeat(15) + '11.pdf' : 'Lesson ' + (i + 1) + '.pdf',
+      summaryStatus: i === 9 ? 'FAILED' : i === 8 ? 'PENDING' : 'COMPLETED'
+    }));
+  });
+  await page.setViewportSize({width: 1440, height: 810});
+  await page.getByRole('button', {name: 'Choose subjects from library'}).click();
+  const picker = page.locator('.chat-course-picker');
+  await picker.locator('.chat-course-picker-item').filter({hasText:'CS101'}).click();
+  await picker.getByText('Optional document focus').waitFor();
+  const lastDocument = picker.getByRole('button', {name: /Lesson 12/});
+  await lastDocument.waitFor();
+  const close = picker.getByRole('button', {name:'Close'});
+  await lastDocument.click();
+  assert.equal(await lastDocument.getAttribute('aria-pressed'), 'true');
+  for (const [width, height] of [[1440, 810], [1280, 690], [390, 844]]) {
+    await page.setViewportSize({width, height});
+    await lastDocument.scrollIntoViewIfNeeded();
+    const header = await page.locator('.student-topbar').boundingBox();
+    const box = await close.boundingBox();
+    assert.ok(box.y >= header.y + header.height, `Close at ${box.y}, topbar ends at ${header.y + header.height}`);
+    assert.ok(await close.evaluate(el => {
+      const {x, y, width, height} = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), 'Close is reachable without scrolling');
+    assert.ok((await lastDocument.boundingBox()).height <= 44);
+    assert.ok(await picker.locator('.chat-document-list').evaluate(el => el.scrollWidth <= el.clientWidth));
+  }
+  const search = picker.getByRole('searchbox', {name:'Search documents'});
+  await search.fill('Review');
+  assert.equal(await picker.locator('.chat-document-picker-item').count(), 1);
+  const review = picker.getByRole('button', {name:/Review chapter/});
+  await review.click();
+  await search.clear();
+  assert.equal(await lastDocument.getAttribute('aria-pressed'), 'true');
+  await picker.getByText('2 selected').waitFor();
+  assert.equal(await review.getAttribute('aria-pressed'), 'true');
+  await picker.getByRole('button', {name:'All documents'}).click();
+  assert.equal(await lastDocument.getAttribute('aria-pressed'), 'false');
+  assert.equal(await review.getAttribute('aria-pressed'), 'false');
+  await review.click();
+  await close.click();
+  await picker.waitFor({state:'hidden'});
+  const tag = page.locator('.chat-selection-tag.is-file');
+  assert.equal(await tag.count(), 1);
+  assert.ok((await tag.boundingBox()).width <= 220);
+  await tag.getByRole('button', {name:/Remove Review/}).click();
+  await tag.waitFor({state:'hidden'});
+});
+
+test('Tutor search combines Home and Library, limits sources and keeps every selected subject in chat', async t => {
+  const sent = [];
+  const requests = [];
+  const course = (subjectId, subjectCode) => ({ subjectId, subjectCode, documentCount: 1 });
+  const file = (documentId, subjectId, userId, visibilityStatus, documentName) => ({
+    documentId, subjectId, userId, visibilityStatus, documentName, summaryStatus: 'COMPLETED'
+  });
+  const own = file(1, 1, 20, 'PRIVATE', 'Notes.pdf');
+  const published = file(2, 2, 21, 'PUBLIC', 'Reference.pdf');
+  const both = file(3, 2, 20, 'PUBLIC', 'Guide.pdf');
+  const foreign = file(4, 2, 21, 'PRIVATE', 'Private.pdf');
+  const page = await open(t, 'STUDENT', 'student/ai-tutor', (url, method, body) => {
+    requests.push(url);
+    if (url === '/api/semesters') return [
+      { semesterName: 'Semester 1', subjects: [course(2, 'CS101'), course(3, 'NET203')] },
+      { semesterName: 'Semester 2', subjects: [course(2, 'CS101')] }
+    ];
+    if (url === '/api/library/users/20') return { semesters: [
+      { semesterName: 'Semester 1', subjects: [course(1, 'CS101'), course(5, 'DB105')] }
+    ] };
+    if (url === '/api/documents/user/20') return [own, both, foreign];
+    if (url === '/api/documents/subject/2/public') return [published, both, foreign,
+      { ...published, documentId: 5, deletedAt: '2025-01-01' }];
+    if (url === '/api/documents/subject/3/public') return [file(6, 3, 21, 'PUBLIC', 'Network.pdf')];
+    if (url === '/api/chat/ask') {
+      sent.push(body);
+      return { sessionId: 33, answer: 'Reply ' + sent.length };
+    }
+  });
+  const toggle = page.getByRole('button', {name:'Choose subjects from library'});
+  await toggle.click();
+  const picker = page.locator('.chat-course-picker');
+  const courses = picker.locator('.chat-course-picker-item');
+  await picker.getByText('NET203').waitFor();
+  assert.equal(await courses.count(), 3);
+  const source = picker.getByLabel('Subject source');
+  await source.selectOption('library');
+  assert.deepEqual(await courses.allTextContents(), ['CS101', 'DB105']);
+  await source.selectOption('home');
+  assert.deepEqual(await courses.allTextContents(), ['CS101', 'NET203']);
+  await picker.getByText('CS101').click();
+  const files = picker.locator('.chat-document-picker-item');
+  await picker.getByText('Reference.pdf').waitFor();
+  assert.equal(await files.count(), 3);
+  const filter = picker.getByLabel('Document source');
+  await filter.selectOption('mine');
+  assert.deepEqual(await files.locator('.chat-document-name').allTextContents(), ['Notes.pdf', 'Guide.pdf']);
+  await filter.selectOption('public');
+  assert.equal(await files.count(), 2);
+  await picker.getByRole('searchbox', {name:'Search documents'}).fill('Ref');
+  assert.equal(await files.count(), 1);
+  await files.click();
+  await picker.getByRole('button', {name:'Close'}).click();
+  const input = page.getByPlaceholder('Type your question here...');
+  await input.fill('Explain this topic');
+  await input.press('Enter');
+  await page.getByText('Reply 1', {exact:true}).first().waitFor();
+  assert.deepEqual(sent[0].subjectIds, [1, 2]);
+  assert.deepEqual(sent[0].documentIds, [2]);
+  await toggle.click();
+  await picker.getByRole('button', {name:'All documents'}).click();
+  await picker.getByText('NET203').click();
+  await picker.getByText('Network.pdf').waitFor();
+  assert.equal(await files.count(), 4);
+  assert.equal(await picker.getByText('Private.pdf').count(), 0);
+  assert.ok(requests.includes('/api/documents/shared-with-me'));
+  await picker.getByRole('button', {name:'Close'}).click();
+  await input.fill('Compare the subjects');
+  await input.press('Enter');
+  await page.getByText('Reply 2', {exact:true}).first().waitFor();
+  assert.deepEqual(sent[1].subjectIds, [1, 2, 3]);
+  assert.deepEqual(sent[1].documentIds, []);
+});
+
+test('Shared With Me starts a multi-file chat, keeps selections on follow-up and restores only allowed files', async t => {
+  const sent = [];
+  const incoming = { shareId: 11, status: 'ACTIVE', sharedToUserId: 20, ownerUserId: 25,
+    ownerName: 'Tester', permission: 'VIEW', documentId: 101, subjectId: 8, documentName: 'Shared.pdf',
+    visibilityStatus: 'PRIVATE', summaryStatus: 'COMPLETED' };
+  const own = [1, 2, 3].map(documentId => ({ documentId, subjectId: 8, userId: 20,
+    visibilityStatus: 'PRIVATE', documentName: 'Notes ' + documentId + '.pdf', summaryStatus: 'COMPLETED' }));
+  let revoked = false;
+  const page = await open(t, 'STUDENT', 'student/shared-with-me', (url, method, body) => {
+    if (url === '/api/documents/shared-with-me') return revoked ? [] : [incoming];
+    if (url === '/api/semesters') return [{ subjects: [{subjectId:8,subjectCode:'CS108'}] }];
+    if (url === '/api/documents/user/20') return own;
+    if (url === '/api/chat/ask') {
+      sent.push(body);
+      return {sessionId:66,answer:'Summary ' + sent.length, sources:[incoming, ...own]};
+    }
+    if (url === '/api/chat/sessions/66/messages') return [
+      { role:'user', content:'Compare files', sourcesJson:JSON.stringify({subjectIds:[8],documentIds:[101,1,2,3]}) },
+      { role:'assistant', content:'Saved answer', sourcesJson:JSON.stringify([incoming, ...own]) }
+    ];
+  });
+  await page.getByRole('button', {name:'Shared document actions'}).click();
+  await page.getByRole('button', {name:'Ask AI Tutor'}).click();
+  const tags = page.locator('.chat-selection-tag.is-file');
+  await tags.filter({hasText:'Shared.pdf'}).waitFor();
+  const toggle = page.getByRole('button', {name:'Choose subjects from library'});
+  await toggle.click();
+  const picker = page.locator('.chat-course-picker');
+  await picker.getByLabel('Subject source').selectOption('shared');
+  await picker.getByText('CS108').waitFor();
+  await picker.getByLabel('Document source').selectOption('shared');
+  assert.equal(await picker.locator('.chat-document-picker-item').count(), 1);
+  await picker.getByLabel('Document source').selectOption('mine');
+  for (const file of own) await picker.getByText(file.documentName).click();
+  await picker.getByText('4 selected').waitFor();
+  await picker.getByRole('button', {name:'Close'}).click();
+  const input = page.getByPlaceholder('Type your question here...');
+  await input.fill('Compare files');
+  await input.press('Enter');
+  await page.getByText('Summary 1', {exact:true}).first().waitFor();
+  assert.deepEqual(sent[0].documentIds, [101,1,2,3]);
+  assert.equal(await tags.count(), 4);
+  await page.locator('.chat-message').getByTitle('Notes 3.pdf').waitFor();
+  await tags.getByRole('button', {name:'Remove Notes 2.pdf'}).click();
+  await input.fill('Explain this document');
+  await input.press('Enter');
+  await page.getByText('Summary 2', {exact:true}).first().waitFor();
+  assert.deepEqual(sent[1].documentIds, [101,1,3]);
+  await page.goto(new URL('/student/ai-tutor/chat/66', page.url()).href);
+  await tags.nth(3).waitFor();
+  revoked = true;
+  await page.reload();
+  await tags.nth(2).waitFor();
+  assert.equal(await tags.count(), 3);
+  assert.equal(await tags.filter({hasText:'Shared.pdf'}).count(), 0);
+});
+
 test('Tutor fits above the input and sends messages without a model override', async t => {
   const sent = [];
   const page = await open(t, 'STUDENT', 'student/ai-tutor', (url, method, payload) => {

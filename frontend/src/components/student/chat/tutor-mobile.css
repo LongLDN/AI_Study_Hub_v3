@@ -3,6 +3,9 @@
 .ai-tutor-hero { min-height: 0; overflow-y: auto; justify-content: safe center !important; }
 .chat-input { flex-shrink: 0; }
 
+/* Measure against the chat column below the topbar and mobile history control. */
+.ai-tutor-main, .ai-chat-main { container-type: size; }
+
 @media (max-width: 980px) {
   .ai-chat-shell, .ai-tutor-shell { flex-direction: column; position: relative; }
   .ai-chat-shell > div, .ai-tutor-shell > .ai-tutor-main { min-height: 0; padding: 0 14px !important; }

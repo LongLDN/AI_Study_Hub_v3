@@ -115,7 +115,7 @@ export function renderMessageContent(content) {
 
 function ChatMessage({ message, isHighlighted, onSourceClick }) {
   const isUser = message.role === 'user';
-  const displayedSources = Array.isArray(message.sources) ? message.sources.slice(0, 1) : [];
+  const displayedSources = Array.isArray(message.sources) ? message.sources : [];
   const messageRef = useRef(null);
 
   useEffect(() => {
