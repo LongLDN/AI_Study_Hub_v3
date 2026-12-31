@@ -225,6 +225,31 @@ test('Shared With Me starts a multi-file chat, keeps selections on follow-up and
   assert.equal(await tags.filter({hasText:'Shared.pdf'}).count(), 0);
 });
 
+test('Quiz submission note matches unanswered and completed states', async t => {
+  const page = await open(t, 'STUDENT', 'student/quiz/7', url => {
+    if (url === '/api/practice-tests/7') return {
+      title: 'Quick check',
+      questions: [1, 2].map(id => ({ id, content: 'Question ' + id, options: [
+        { id: id * 10, content: 'Choice one' }, { id: id * 10 + 1, content: 'Choice two' }
+      ] }))
+    };
+  });
+  await page.getByText('Choice one', {exact:true}).click();
+  await page.getByRole('button', {name:'Next', exact:true}).click();
+  const submit = page.getByRole('button', {name:'Submit Quiz', exact:true});
+  await submit.click();
+  await page.getByText('You still have 1 unanswered question.').waitFor();
+  const note = page.getByText(/Once submitted/);
+  assert.doesNotMatch(await note.innerText(), /answered all questions/);
+  assert.match(await note.innerText(), /go back/);
+  await page.getByRole('button', {name:'Back to Review'}).click();
+  await page.getByText('Choice two', {exact:true}).click();
+  await submit.click();
+  await page.getByText('You have completed all questions.').waitFor();
+  assert.doesNotMatch(await note.innerText(), /go back/);
+  assert.match(await note.innerText(), /cannot be changed/);
+});
+
 test('Tutor fits above the input and sends messages without a model override', async t => {
   const sent = [];
   const page = await open(t, 'STUDENT', 'student/ai-tutor', (url, method, payload) => {

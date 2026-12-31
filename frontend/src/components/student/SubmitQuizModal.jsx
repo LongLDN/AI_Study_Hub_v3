@@ -118,8 +118,8 @@ function SubmitQuizModal({
               <line x1="12" y1="16" x2="12.01" y2="16" />
             </svg>
             <p className="text-sm" style={{ color: "var(--dark-muted, #6b7280)" }}>
-              You have answered all questions. Once submitted, your answers
-              cannot be changed.
+              {unanswered > 0 && "You can go back to finish the quiz. "}
+              Once submitted, your answers cannot be changed.
             </p>
           </div>
         </div>
