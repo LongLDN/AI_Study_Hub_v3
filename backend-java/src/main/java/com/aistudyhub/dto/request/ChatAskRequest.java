@@ -14,7 +14,13 @@ public class ChatAskRequest {
     Integer sessionId;
     Integer documentId;
     Integer subjectId;
-    List<Integer> documentIds;
+    List<@NotNull @Positive Integer> subjectIds;
+    List<@NotNull @Positive Integer> documentIds;
     @NotBlank String message;
     @Min(1) @Max(10) Integer topK;
+
+    public List<Integer> selectedSubjectIds() {
+        if (subjectIds != null && !subjectIds.isEmpty()) return subjectIds;
+        return subjectId == null ? List.of() : List.of(subjectId);
+    }
 }

@@ -47,16 +47,14 @@ class AiInferenceService:
         hits: List[ContextDocument],
         ai_error: str | None = None,
     ) -> str:
-        best_hit = hits[0]
+        excerpts = "\n\n".join(
+            f"Based on {hit.document_name}:\n\n{hit.summary_content[:700]}" for hit in hits
+        )
         note = ""
         if ai_error:
             note = f"\n\nNote: {self._database_fallback_note(ai_error)}"
 
-        return (
-            f"Based on {best_hit.document_name}:\n\n"
-            f"{best_hit.summary_content[:700]}"
-            f"{note}"
-        )
+        return excerpts + note
 
     def _database_fallback_note(self, ai_error: str) -> str:
         lower_error = ai_error.lower()

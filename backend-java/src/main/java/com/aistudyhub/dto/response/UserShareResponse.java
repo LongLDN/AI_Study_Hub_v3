@@ -9,6 +9,12 @@ public class UserShareResponse {
     // Visibility của document gốc — dùng để FE vẽ toggle PRIVATE/PENDING_REVIEW/PUBLIC
     // và tính cooldown 1h (giống pattern ở StudentLibraryCourseDetailPage)
     private String visibilityStatus;
+    private Integer subjectId;
+    private String summaryStatus;
+    public Integer getSubjectId() { return subjectId; }
+    public void setSubjectId(Integer value) { subjectId = value; }
+    public String getSummaryStatus() { return summaryStatus; }
+    public void setSummaryStatus(String value) { summaryStatus = value; }
     private LocalDateTime updatedAt;
     public Integer getShareId() { return shareId; } public void setShareId(Integer v) { this.shareId = v; }
     public Integer getDocumentId() { return documentId; } public void setDocumentId(Integer v) { this.documentId = v; }

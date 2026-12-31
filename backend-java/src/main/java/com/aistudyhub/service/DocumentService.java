@@ -253,6 +253,16 @@ public class DocumentService {
         }
     }
 
+    /** Tutor access follows the student's own, public and active direct shares. */
+    public void requireTutorDocument(Integer documentId, Integer userId) {
+        Document doc = documentRepository.findById(documentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found: " + documentId));
+        requireActive(doc);
+        if (!isReadableByUser(doc, userId)) {
+            throw new org.springframework.security.access.AccessDeniedException("This document is unavailable in AI Tutor.");
+        }
+    }
+
     public void requireReadable(Integer documentId, Integer userId) {
         Document doc = documentRepository.findById(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found: " + documentId));
@@ -792,6 +802,8 @@ public class DocumentService {
         if (doc != null) {
             r.setDocumentId(doc.getDocumentId());
             r.setDocumentTitle(doc.getTitle());
+            r.setSubjectId(doc.getSubjectId());
+            r.setSummaryStatus(doc.getSummaryStatus());
             r.setDocumentName(doc.getDocumentName());
             r.setDocumentUrl(toAbsoluteUrl(doc.getDocumentUrl()));
             r.setVisibilityStatus(doc.getVisibilityStatus());

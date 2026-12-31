@@ -13,7 +13,7 @@ def build_study_answer_prompt(question: str, hits, custom_prompt: Optional[str] 
     context_blocks = []
     subject_name = "General"
     for index, hit in enumerate(hits):
-        label = "PRIMARY DOCUMENT" if index == 0 else f"FALLBACK DOCUMENT {index}"
+        label = "PRIMARY DOCUMENT" if len(hits) == 1 else f"DOCUMENT {index + 1} OF {len(hits)}"
         if index == 0 and getattr(hit, "subject_name", None):
             subject_name = hit.subject_name
         context_blocks.append(

@@ -86,7 +86,7 @@ public class ChatService {
     }
 
     public ChatSessionDto createSession(CreateChatSessionRequest req) {
-        if (req.getDocumentId() != null) documentService.requireReadable(req.getDocumentId(), req.getUserId());
+        if (req.getDocumentId() != null) documentService.requireTutorDocument(req.getDocumentId(), req.getUserId());
         String title = req.getSessionTitle() != null ? req.getSessionTitle() : "New Chat";
         return sessionRepository.save(req.getUserId(), req.getDocumentId(), title);
     }
@@ -112,9 +112,9 @@ public class ChatService {
 
     public ChatAskResponse ask(ChatAskRequest req) {
         var chatRoute = aiGateway.resolve("chat", null);
-        if (req.getDocumentId() != null) documentService.requireReadable(req.getDocumentId(), req.getUserId());
+        if (req.getDocumentId() != null) documentService.requireTutorDocument(req.getDocumentId(), req.getUserId());
         if (req.getDocumentIds() != null) {
-            req.getDocumentIds().forEach(documentId -> documentService.requireReadable(documentId, req.getUserId()));
+            req.getDocumentIds().forEach(documentId -> documentService.requireTutorDocument(documentId, req.getUserId()));
         }
 
         final Integer sessionId;
@@ -138,7 +138,11 @@ public class ChatService {
             sessionRepository.updateDocumentId(sessionId, requestedDocumentId);
         }
 
-        messageRepository.save(sessionId, "user", req.getMessage());
+        // Save the explicit selection separately from the assistant's ranked citations.
+        List<Integer> selectedIds = req.getDocumentIds() != null ? req.getDocumentIds()
+                : requestedDocumentId == null ? List.of() : List.of(requestedDocumentId);
+        messageRepository.save(sessionId, "user", req.getMessage(),
+                chatJson(Map.of("documentIds", selectedIds, "subjectIds", req.selectedSubjectIds())));
 
         Optional<DocumentSubjectAnswer> documentSubjectAnswer = answerDocumentSubjectQuestion(req, sessionId);
         if (documentSubjectAnswer.isPresent()) {
@@ -151,7 +155,8 @@ public class ChatService {
             return new ChatAskResponse(result.answer(), sessionId, result.detectedSubject(), result.sources(), false);
         }
 
-        SubjectMatch subjectMatch = detectSubject(req.getMessage(), req.getUserId());
+        SubjectMatch subjectMatch = req.selectedSubjectIds().isEmpty() && selectedIds.isEmpty()
+                ? detectSubject(req.getMessage(), req.getUserId()) : null;
         RetrievalResult retrieval = searchContext(req, subjectMatch, sessionId);
         if (retrieval.translationUsage() != null || retrieval.translationCacheHit()) {
             saveUsageLog(req, "chat_translate_query", retrieval.translationUsage(), null, sessionId,
@@ -174,7 +179,7 @@ public class ChatService {
             return new ChatAskResponse(answer, sessionId, detectedSubject, sources, false);
         }
 
-        Optional<String> directAnswer = directAnswer(req, subjectMatch, contextHits);
+        Optional<String> directAnswer = selectedIds.size() > 1 ? Optional.empty() : directAnswer(req, subjectMatch, contextHits);
         if (directAnswer.isPresent()) {
             String answer = directAnswer.get();
             messageRepository.save(sessionId, "assistant", answer, toSourcesJson(sources));
@@ -210,7 +215,7 @@ public class ChatService {
             Map<String, Object> result = aiGateway.invoke(chatRoute, new PythonChatAskRequest(
                             question,
                             sessionId,
-                            aiReadyHits.stream().map(this::toPythonContextDocument).toList(),
+                            aiReadyHits.stream().map(hit -> toPythonContextDocument(hit, aiReadyHits.size())).toList(),
                             customPrompt
                     ));
 
@@ -251,10 +256,9 @@ public class ChatService {
     private RetrievalResult searchContext(ChatAskRequest req, SubjectMatch subjectMatch, Integer sessionId) {
         List<Integer> documentIds = normalizeDocumentIds(req, sessionId);
         int topK = Math.min(req.getTopK() == null ? 3 : req.getTopK(), 3);
-        List<Integer> subjectIds = req.getSubjectId() != null
-                ? List.of(req.getSubjectId())
-                : (subjectMatch == null ? List.of() : subjectMatch.subjectIds());
-        boolean explicitSubjectScope = req.getSubjectId() != null;
+        List<Integer> subjectIds = req.selectedSubjectIds();
+        boolean explicitSubjectScope = !subjectIds.isEmpty();
+        if (!explicitSubjectScope && subjectMatch != null) subjectIds = subjectMatch.subjectIds();
 
         List<SummaryHit> availableHits = aiSummaryRepository.findForChatContext(req.getUserId(), subjectIds, documentIds);
         List<SummaryHit> selected = rankContext(req.getMessage(), availableHits, subjectMatch, documentIds, explicitSubjectScope, topK);
@@ -298,8 +302,8 @@ public class ChatService {
                 continue;
             }
 
+            documentService.requireTutorDocument(hit.documentId(), userId);
             try {
-                documentService.requireReadable(hit.documentId(), userId);
                 String fullText = documentService.getAiReadableText(hit.documentId());
                 String excerpts = relevantDocumentExcerpts(query, fullText);
                 if (excerpts.isBlank()) {
@@ -385,7 +389,8 @@ public class ChatService {
                     .limit(topK)
                     .toList();
         }
-        return ranked.stream().limit(topK).toList();
+        // topK limits automatic retrieval only. Keep every explicitly selected file.
+        return ranked;
     }
 
     static boolean needsEnglishQuery(String message, List<SummaryHit> hits) {
@@ -423,8 +428,7 @@ public class ChatService {
     private List<Integer> normalizeDocumentIds(ChatAskRequest req, Integer sessionId) {
         if (req.getDocumentIds() != null && !req.getDocumentIds().isEmpty()) return req.getDocumentIds();
         if (req.getDocumentId() != null) return List.of(req.getDocumentId());
-        // Once a document is selected for a chat session, keep it as the active
-        // source for every follow-up question until the user selects another one.
+        // A subject selection without a file searches all eligible documents in those subjects.
         return resolveReferencedDocumentId(req, sessionId)
                 .map(List::of)
                 .orElseGet(List::of);
@@ -506,10 +510,13 @@ public class ChatService {
         );
     }
 
-    private PythonContextDocument toPythonContextDocument(SummaryHit hit) {
+    private PythonContextDocument toPythonContextDocument(SummaryHit hit, int count) {
+        // Share the previous three-document prompt budget across larger selections.
+        int budget = Math.min(MAX_AI_CONTEXT_CHARS, 3 * MAX_AI_CONTEXT_CHARS / count);
+        String content = hit.summaryContent();
         return new PythonContextDocument(
                 hit.documentId(), hit.documentName(), hit.title(),
-                hit.subjectId(), hit.subjectName(), hit.score(), limitAiContext(hit.summaryContent())
+                hit.subjectId(), hit.subjectName(), hit.score(), content.substring(0, Math.min(budget, content.length()))
         );
     }
 
@@ -527,11 +534,14 @@ public class ChatService {
     private Optional<String> documentNotReadyAnswer(ChatAskRequest req, List<SummaryHit> hits) {
         if (hits == null || hits.isEmpty()) return Optional.empty();
         SummaryHit bestHit = hits.get(0);
+        if (req.getDocumentIds() != null && req.getDocumentIds().size() > 1) {
+            bestHit = hits.stream().filter(hit -> !hasUsableSummary(hit)).findFirst().orElse(bestHit);
+        }
         if (hasUsableSummary(bestHit)) return Optional.empty();
 
         boolean explicitDocumentScope = req.getDocumentId() != null
                 || (req.getDocumentIds() != null && !req.getDocumentIds().isEmpty());
-        boolean explicitSubjectScope = req.getSubjectId() != null;
+        boolean explicitSubjectScope = !req.selectedSubjectIds().isEmpty();
         if (!explicitDocumentScope && !explicitSubjectScope && bestHit.score() < MIN_CONTEXT_SCORE) return Optional.empty();
 
         String status = firstNonBlank(bestHit.summaryStatus(), "PENDING");
@@ -546,12 +556,13 @@ public class ChatService {
             return "AI service is unavailable right now and no matching study material was found for this question.";
         }
 
-        SummaryHit bestHit = hits.get(0);
-        return "AI service is unavailable right now - here is a quick answer based on your documents.\n\n"
-                + "Based on " + bestHit.documentName() + ": " + preview(bestHit.summaryContent());
+        return "AI service is unavailable right now. Here are excerpts from your documents.\n\n"
+                + String.join("\n\n", hits.stream()
+                        .map(hit -> hit.documentName() + ": " + preview(hit.summaryContent())).toList());
     }
 
     private Optional<DocumentSubjectAnswer> answerDocumentSubjectQuestion(ChatAskRequest req, Integer sessionId) {
+        if (req.getDocumentIds() != null && req.getDocumentIds().size() > 1) return Optional.empty();
         if (!isDocumentSubjectQuestion(req.getMessage())) return Optional.empty();
 
         Optional<Integer> documentId = resolveReferencedDocumentId(req, sessionId);
@@ -724,7 +735,7 @@ public class ChatService {
     private Optional<Integer> resolveReferencedDocumentId(ChatAskRequest req, Integer sessionId) {
         if (req.getDocumentId() != null) return Optional.of(req.getDocumentId());
         if (req.getDocumentIds() != null && !req.getDocumentIds().isEmpty()) return Optional.of(req.getDocumentIds().get(0));
-        if (sessionId == null) return Optional.empty();
+        if (!req.selectedSubjectIds().isEmpty() || sessionId == null) return Optional.empty();
 
         return sessionRepository.findById(sessionId)
                 .map(ChatSessionDto::documentId)
@@ -1059,6 +1070,10 @@ public class ChatService {
 
     private String toSourcesJson(List<SourceDocumentResponse> sources) {
         if (sources == null || sources.isEmpty()) return null;
+        return chatJson(sources);
+    }
+
+    private String chatJson(Object sources) {
         try {
             return objectMapper.writeValueAsString(sources);
         } catch (JsonProcessingException e) {
@@ -1083,7 +1098,7 @@ public class ChatService {
                 .filter(Objects::nonNull)
                 .map(String::valueOf)
                 .reduce("", (left, right) -> left.isBlank() ? right : left + "," + right);
-        String raw = "full-document-rag-v2|"
+        String raw = "full-document-rag-v3|"
                 + nullToBlank(String.valueOf(req.getUserId()))
                 + "|" + question
                 + "|" + sourceIds;
