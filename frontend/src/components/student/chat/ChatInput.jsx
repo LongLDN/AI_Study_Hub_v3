@@ -15,7 +15,8 @@ function SelectionTag({ label, title, isFile, onRemove }) {
 }
 
 function ChatInput({
-  onSendMessage, draft, onDraftChange,
+  onSendMessage, draft, onDraftChange, busy = false, onStop,
+  studyMode = 'general', onStudyModeChange,
   selectedCourses = [],
   selectedDocuments = [],
   onAddCourse,
@@ -56,7 +57,7 @@ function ChatInput({
   });
 
   const handleSend = () => {
-    if (text.trim()) {
+    if (!busy && text.trim()) {
       onSendMessage?.(text);
       setText('');
     }
@@ -285,6 +286,28 @@ function ChatInput({
           </svg>
         </button>
         
+        {onStudyModeChange && (
+          <select
+            aria-label="Study mode"
+            value={studyMode}
+            onChange={event => onStudyModeChange(event.target.value)}
+            disabled={busy}
+            style={{
+              border: '1px solid var(--dark-border, #d9d9fb)', borderRadius: 9,
+              background: 'var(--dark-selected, #f2f1ff)', color: 'var(--dark-accent, #5145bf)',
+              fontSize: 12, fontWeight: 650, padding: '7px 4px', maxWidth: '29%', cursor: 'pointer'
+            }}
+          >
+            <option value="general">General</option>
+            <option value="study">Study</option>
+            <option value="simple">Explain simply</option>
+            <option value="exam">Exam prep</option>
+            <option value="tutor">Tutor</option>
+            <option value="quiz">Quiz</option>
+            <option value="coding">Coding</option>
+            <option value="summary">Summary</option>
+          </select>
+        )}
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -298,12 +321,13 @@ function ChatInput({
             fontFamily: 'var(--chat-font-family)', 
             fontSize: '12.5px',
             color: 'var(--dark-title, #1e293b)',
-            padding: '8px 0'
+            minWidth: 0, padding: '8px 0'
           }}
         />
         <button 
-          aria-label="Send message"
-          onClick={handleSend} 
+          aria-label={busy ? 'Stop generating' : 'Send message'}
+          title={busy ? 'Stop generating' : 'Send message'}
+          onClick={busy ? onStop : handleSend}
           style={{ 
             background: '#6d28d9', 
             color: 'white', 
@@ -318,8 +342,10 @@ function ChatInput({
           }}
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="19" x2="12" y2="5"></line>
-            <polyline points="5 12 12 5 19 12"></polyline>
+            {busy ? <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" /> : <>
+              <line x1="12" y1="19" x2="12" y2="5" />
+              <polyline points="5 12 12 5 19 12" />
+            </>}
           </svg>
         </button>
       </div>

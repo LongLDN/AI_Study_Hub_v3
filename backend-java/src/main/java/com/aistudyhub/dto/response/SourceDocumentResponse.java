@@ -14,6 +14,19 @@ public record SourceDocumentResponse(
         @JsonProperty("summary_preview") String summaryPreview,
         @JsonProperty("summary_status") String summaryStatus,
         @JsonProperty("summary_error") String summaryError,
-        @JsonProperty("has_summary") Boolean hasSummary
+        @JsonProperty("has_summary") Boolean hasSummary,
+        Integer page,
+        String quote
 ) {
+    public SourceDocumentResponse(Integer documentId, String documentName, String title,
+            Integer subjectId, String subjectCode, String subjectName, Double score, String summaryPreview,
+            String summaryStatus, String summaryError, Boolean hasSummary) {
+        this(documentId, documentName, title, subjectId, subjectCode, subjectName, score,
+                summaryPreview, summaryStatus, summaryError, hasSummary, null, null);
+    }
+
+    public SourceDocumentResponse cited(Integer pageNumber, String text) {
+        return new SourceDocumentResponse(documentId, documentName, title, subjectId, subjectCode,
+                subjectName, score, text, summaryStatus, null, hasSummary, pageNumber, text);
+    }
 }

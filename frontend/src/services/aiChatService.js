@@ -64,6 +64,53 @@ export function askAiChat({ sessionId, message, subjectIds = [], documentIds, to
   });
 }
 
+export async function streamAiChat(input, signal, onEvent) {
+  // Let a discarded StrictMode mount cancel before it creates a session.
+  await Promise.resolve();
+  signal.throwIfAborted();
+  const path = '/api/chat/stream/' + crypto.randomUUID();
+  const controller = new AbortController();
+  const cancel = () => {
+    controller.abort();
+    requestJson(path, { method: 'DELETE', keepalive: true }).catch(() => {});
+  };
+  const timer = window.setTimeout(cancel, REQUEST_TIMEOUT_MS);
+  signal.addEventListener('abort', cancel, { once: true });
+  try {
+    const response = await fetch(API_BASE_URL + path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + localStorage.getItem('token')
+      },
+      body: JSON.stringify(input),
+      signal: controller.signal
+    });
+    if (!response.ok) {
+      throw Object.assign(new Error('Could not start AI chat.'), { status: response.status });
+    }
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const lines = (buffer + value).split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line);
+        if (event.error) throw new Error(event.error);
+        if (event.result) return event.result;
+        onEvent(event);
+      }
+    }
+    throw new Error('The response was interrupted. Please try again.');
+  } finally {
+    window.clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
 export function listAiChatSessions() {
   return requestJson('/api/chat/sessions');
 }

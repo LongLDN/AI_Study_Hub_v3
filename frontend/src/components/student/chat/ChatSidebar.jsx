@@ -3,8 +3,8 @@ import { History } from 'lucide-react';
 import './tutor-mobile.css';
 import { NavLink, useLocation } from 'react-router-dom';
 
-function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThreadSelect, onDeleteThread, recentError, variant = 'sources', showCourseFolders = false, courseFolder }) {
-  const [expandedFolders, setExpandedFolders] = useState({ SWR: true });
+function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThreadSelect, onDeleteThread, recentError, variant = 'sources', courseFolders }) {
+  const [collapsedFolders, setCollapsedFolders] = useState(new Set());
   const [openThreadMenuId, setOpenThreadMenuId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const location = useLocation();
@@ -18,20 +18,19 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
     : normalizedQuery
       ? threads.filter(thread => String(thread.title || '').toLowerCase().includes(normalizedQuery))
       : threads;
-  const folderName = courseFolder?.name || 'SWR';
-  const folderFiles = courseFolder?.files || [];
+  const showCourseFolders = Boolean(courseFolders?.size);
   const sourceLabel = (source) => (
     typeof source === 'string'
       ? source
       : source?.documentName || source?.document_name || source?.title || 'Source document'
   );
   
-  const toggleFolder = (folderName) => {
-    setExpandedFolders(prev => ({
-      ...prev,
-      [folderName]: !prev[folderName]
-    }));
-  };
+  const toggleFolder = name => setCollapsedFolders(previous => {
+    const next = new Set(previous);
+    if (next.has(name)) next.delete(name);
+    else next.add(name);
+    return next;
+  });
 
   return (
     <>
@@ -104,7 +103,7 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
       <div style={{ flex: 1, overflowY: 'auto', padding: '0 20px 20px' }}>
         <div className="chat-sidebar-section-header">
           <h4 className="chat-sidebar-section-title">
-            {showCourseFolders && folderFiles.length > 0 ? 'COURSE FOLDERS' : 'CITED SOURCES'}
+            {showCourseFolders ? 'COURSE FOLDERS' : 'CITED SOURCES'}
           </h4>
           <svg className="chat-sidebar-section-action" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"></line>
@@ -113,14 +112,15 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
         </div>
         
         <div className="sidebar-menu admin-sidebar-menu chat-sidebar-menu-block">
-          {showCourseFolders && folderFiles.length > 0 ? (
-            <>
+          {showCourseFolders ? Array.from(courseFolders, ([folderName, folderFiles]) => (
+            <React.Fragment key={folderName}>
               <button
                 type="button"
                 onClick={() => toggleFolder(folderName)}
+                aria-expanded={!collapsedFolders.has(folderName)}
                 className="sidebar-link admin-sidebar-link chat-folder-row"
               >
-                <span className={`chat-folder-chevron ${expandedFolders[folderName] ? 'is-open' : ''}`}>
+                <span className={`chat-folder-chevron ${!collapsedFolders.has(folderName) ? 'is-open' : ''}`}>
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     width="13"
@@ -142,23 +142,23 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
                 </span>
                 <span>{folderName}</span>
               </button>
-              {expandedFolders[folderName] && (
+              {!collapsedFolders.has(folderName) && (
                 <div className="chat-folder-files">
                   {folderFiles.map(file => (
                     <button
                       type="button"
-                      key={file}
-                      title={file}
+                      key={sourceLabel(file.source) + file.messageId}
+                      title={sourceLabel(file.source)}
                       className="chat-folder-file"
-                      onClick={() => onSourceClick?.({ source: file })}
+                      onClick={() => onSourceClick?.(file)}
                     >
-                      {file}
+                      {sourceLabel(file.source)}
                     </button>
                   ))}
                 </div>
               )}
-            </>
-          ) : citedSources && citedSources.length > 0 ? (
+            </React.Fragment>
+          )) : citedSources && citedSources.length > 0 ? (
             citedSources.map((item, idx) => (
               <div 
                 key={idx}
@@ -329,38 +329,6 @@ function ChatSidebar({ threads, citedSources, onSourceClick, onNewChat, onThread
             );
           }) : (
             <div className="chat-sidebar-empty">No saved chats yet</div>
-          )}
-          {!threads && (
-            <>
-              <div className="sidebar-link admin-sidebar-link" style={{ cursor: 'pointer', position: 'relative' }}>
-                <span className="sidebar-icon admin-sidebar-icon">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                </span>
-                <span className="admin-sidebar-label" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>Calculus III: Chain Rule</span>
-                <div className="custom-tooltip">Calculus III: Chain Rule</div>
-              </div>
-              <div className="sidebar-link admin-sidebar-link" style={{ cursor: 'pointer', position: 'relative' }}>
-                <span className="sidebar-icon admin-sidebar-icon">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                </span>
-                <span className="admin-sidebar-label" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>ATP Synthesis Steps</span>
-                <div className="custom-tooltip">ATP Synthesis Steps</div>
-              </div>
-              <div className="sidebar-link admin-sidebar-link" style={{ cursor: 'pointer', position: 'relative' }}>
-                <span className="sidebar-icon admin-sidebar-icon">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                </span>
-                <span className="admin-sidebar-label" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>Supply and Demand Cu...</span>
-                <div className="custom-tooltip">Supply and Demand Curve</div>
-              </div>
-              <div className="sidebar-link admin-sidebar-link" style={{ cursor: 'pointer', position: 'relative' }}>
-                <span className="sidebar-icon admin-sidebar-icon">
-                  <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-                </span>
-                <span className="admin-sidebar-label" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '160px' }}>Python Loops Exercise</span>
-                <div className="custom-tooltip">BÃ i táº­p vÃ²ng láº·p Python</div>
-              </div>
-            </>
           )}
         </div>
       </div>

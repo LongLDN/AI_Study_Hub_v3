@@ -38,12 +38,15 @@ class TutorMultiFileTest {
         request.setTopK(1);
         when(sessions.findById(9)).thenReturn(Optional.of(new ChatSessionDto(9, 20, 1, "Chat", null, null)));
         when(gateway.resolve("chat", null)).thenReturn(route);
-        when(gateway.invoke(eq(route), any())).thenReturn(Map.of("answer", "Result"));
+        when(gateway.invoke(eq(route), any())).thenReturn(Map.of("answer",
+                "[[1,\"Routing lesson 1\"],[2,\"Routing lesson 2\"],[3,\"Routing lesson 3\"],[4,\"Routing lesson 4\"]]\nResult"));
         when(summaries.findForChatContext(20, List.of(7), ids)).thenReturn(ids.stream().map(id ->
-                new SummaryHit(id, "Routing " + id, null, 7, "NWC", "Networks", "Routing",
+                new SummaryHit(id, "Routing " + id, null, 7, "NWC", "Networks", "Routing lesson " + id,
                         "COMPLETED", null, "PRIVATE", 1.0)).toList());
         var response = service.ask(request);
         assertEquals(4, response.sources().size());
+        assertEquals("Result", response.answer());
+        assertEquals("Routing lesson 4", response.sources().getLast().quote());
         var payload = ArgumentCaptor.forClass(PythonChatAskRequest.class);
         verify(gateway).invoke(eq(route), payload.capture());
         assertEquals(ids, payload.getValue().contextDocuments().stream().map(doc -> doc.documentId()).toList());

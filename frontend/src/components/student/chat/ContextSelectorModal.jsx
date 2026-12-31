@@ -1,6 +1,13 @@
+import { useState } from 'react';
 import Button from '../../common/Button';
 
-function ContextSelectorModal({ isOpen, onClose }) {
+function ContextSelectorModal({ isOpen, onClose, documents = [], selectedDocuments = [], onConfirm }) {
+  const [selection, setSelection] = useState(null);
+  const ids = selection ?? selectedDocuments.map(doc => doc.documentId);
+  const close = () => {
+    setSelection(null);
+    onClose();
+  };
   if (!isOpen) return null;
 
   return (
@@ -8,7 +15,7 @@ function ContextSelectorModal({ isOpen, onClose }) {
       <div style={{ background: 'var(--surface)', borderRadius: '8px', width: '500px', maxWidth: '90vw', padding: '24px', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h3 style={{ margin: 0 }}>Select Context</h3>
-          <button onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.05rem', color: 'var(--text-muted)' }}>&times;</button>
+          <button onClick={close} style={{ background: 'transparent', border: 'none', cursor: 'pointer', fontSize: '1.05rem', color: 'var(--text-muted)' }}>&times;</button>
         </div>
         
         <p style={{ color: 'var(--text-muted)', marginBottom: '20px', fontSize: '0.78rem' }}>
@@ -16,23 +23,23 @@ function ContextSelectorModal({ isOpen, onClose }) {
         </p>
 
         <div style={{ border: '1px solid var(--border)', borderRadius: '4px', padding: '16px', marginBottom: '24px', height: '200px', overflowY: 'auto' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-            <input type="checkbox" id="doc1" />
-            <label htmlFor="doc1">OOP Chapter 2.pdf</label>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-            <input type="checkbox" id="doc2" />
-            <label htmlFor="doc2">Data Structures Notes.docx</label>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '8px 0' }}>
-            <input type="checkbox" id="doc3" />
-            <label htmlFor="doc3">Intro to Algorithms Lecture</label>
-          </div>
+          {documents.length === 0 && <p>No documents available</p>}
+          {documents.map(doc => (
+            <label key={doc.documentId} style={{ display: 'flex', gap: 12, padding: '8px 0' }}>
+              <input type="checkbox" checked={ids.includes(doc.documentId)}
+                onChange={event => setSelection(event.target.checked
+                  ? [...ids, doc.documentId] : ids.filter(id => id !== doc.documentId))} />
+              {doc.documentName || doc.title}
+            </label>
+          ))}
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-          <Button variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button onClick={onClose}>Confirm Context</Button>
+          <Button variant="secondary" onClick={close}>Cancel</Button>
+          <Button onClick={() => {
+            onConfirm?.(documents.filter(doc => ids.includes(doc.documentId)));
+            close();
+          }}>Confirm Context</Button>
         </div>
       </div>
     </div>

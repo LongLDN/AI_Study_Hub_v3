@@ -33,6 +33,23 @@ public class ChatMessageRepository {
             """, ROW_MAPPER, sessionId);
     }
 
+    public List<ChatMessageDto> recent(Integer sessionId) {
+        return jdbc.query("""
+            SELECT message_id, session_id, session_type, message_content, created_at, sources_json
+            FROM CHAT_MESSAGE WHERE session_id = ?
+            ORDER BY created_at DESC, message_id DESC LIMIT 12
+            """, ROW_MAPPER, sessionId);
+    }
+
+    public void replaceAnswer(Integer sessionId, Integer id, String answer, String sources) {
+        int changed = jdbc.update("""
+            UPDATE CHAT_MESSAGE SET message_content = ?, sources_json = ?
+            WHERE session_id = ? AND message_id = ? AND session_type = 'assistant'
+            AND message_id = (SELECT MAX(message_id) FROM CHAT_MESSAGE WHERE session_id = ?)
+            """, answer, sources, sessionId, id, sessionId);
+        if (changed != 1) throw new IllegalStateException("Conversation changed");
+    }
+
     public List<String> findLatestSourcesJsonBySessionId(Integer sessionId) {
         return jdbc.queryForList("""
             SELECT sources_json

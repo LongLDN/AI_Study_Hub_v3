@@ -77,10 +77,12 @@ function StudentAITutorPage() {
   }, [ask, refreshRecentThreads]);
 
   const [draft, setDraft] = useState('');
+  const [studyMode, setStudyMode] = useState('general');
   const actionCards = [
     {
       title: 'Summarize notes',
-      description: 'Extract key points from uploaded PDF',
+      mode: 'summary',
+      description: 'Summarize the key ideas in my materials',
       tone: 'var(--dark-selected, #ede9fe)',
       stroke: 'var(--dark-accent, #6d28d9)',
       icon: (
@@ -94,7 +96,8 @@ function StudentAITutorPage() {
     },
     {
       title: 'Practice Exam',
-      description: 'Create a 10-question Bio test',
+      mode: 'quiz',
+      description: 'Quiz me on my study materials',
       tone: 'var(--dark-selected, #f1ebff)',
       stroke: 'var(--dark-accent, #7c3aed)',
       icon: (
@@ -106,7 +109,8 @@ function StudentAITutorPage() {
     },
     {
       title: 'Explain concepts',
-      description: 'Break down difficult theories simply',
+      mode: 'simple',
+      description: 'Explain the main concepts in simple terms',
       tone: 'var(--dark-warning-bg, #f4eee6)',
       stroke: 'var(--dark-warning, #8a6a3e)',
       icon: (
@@ -121,7 +125,7 @@ function StudentAITutorPage() {
 
   const handleSendMessage = (text) => {
     navigate('/student/ai-tutor/chat', {
-      state: { initialMessage: text, selectedCourses, selectedDocuments }
+      state: { initialMessage: text, selectedCourses, selectedDocuments, studyMode }
     });
   };
 
@@ -161,7 +165,7 @@ function StudentAITutorPage() {
 
   return (
     <div className="ai-tutor-shell" style={{ display: 'flex', height: 'calc(100vh - 78px)', width: '100%', minWidth: 0, overflow: 'hidden', background: 'linear-gradient(135deg, #ffffff 0%, #fbfaff 62%, #f7f4ff 100%)' }}>
-      <ChatSidebar threads={recentThreads} recentError={recentError} onDeleteThread={handleDeleteThread} variant="newChat" showCourseFolders={false} />
+      <ChatSidebar threads={recentThreads} recentError={recentError} onDeleteThread={handleDeleteThread} variant="newChat" />
       <div className="ai-tutor-main" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', padding: '0 40px', overflow: 'hidden' }}>
         <main className="ai-tutor-hero" style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minWidth: 0 }}>
           
@@ -197,7 +201,10 @@ function StudentAITutorPage() {
                 key={card.title}
                 type="button"
                 className="ai-action-card"
-                onClick={() => setDraft(card.description)}
+                onClick={() => {
+                  setStudyMode(card.mode);
+                  setDraft(card.description);
+                }}
                 style={{ 
                   minHeight: '132px',
                   background: 'var(--color-surface)',
@@ -236,6 +243,8 @@ function StudentAITutorPage() {
         <ChatInput
           draft={draft} onDraftChange={setDraft}
           onSendMessage={handleSendMessage}
+          studyMode={studyMode}
+          onStudyModeChange={setStudyMode}
           selectedCourses={selectedCourses}
           selectedDocuments={selectedDocuments}
           onAddCourse={handleAddCourse}

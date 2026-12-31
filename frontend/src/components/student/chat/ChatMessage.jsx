@@ -1,121 +1,54 @@
-﻿import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect } from 'react';
 import SourceReferenceCard from './SourceReferenceCard';
 import fstudyAvatar from '../../../assets/chat/fstudy-chatbot-avatar.png';
 import userAvatar from '../../../assets/logos/logo.png';
 
-function renderInlineMarkdown(text, keyPrefix) {
-  const segments = String(text).split(/(\*\*[^*]+\*\*)/g);
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
+import { Copy, RotateCcw, CornerDownRight } from 'lucide-react';
+import './chat-answer.css';
 
-  return segments.map((segment, index) => {
-    const key = `${keyPrefix}-${index}`;
-    if (segment.startsWith('**') && segment.endsWith('**')) {
-      return (
-        <strong key={key} style={{ color: 'var(--dark-accent, #4338ca)', fontWeight: 800 }}>
-          {segment.slice(2, -2)}
-        </strong>
-      );
-    }
-    return <React.Fragment key={key}>{segment}</React.Fragment>;
-  });
-}
-
-function renderTextLine(line, key, isFirstLine) {
-  const trimmed = line.trim();
-  const headingMatch = trimmed.match(/^#{1,6}\s+(.+)$/);
-  if (headingMatch) {
-    return (
-      <h3 key={key} style={{ margin: isFirstLine ? 0 : '12px 0 4px', color: 'var(--dark-accent, #312e81)', fontSize: '0.875rem', fontWeight: 850 }}>
-        {renderInlineMarkdown(headingMatch[1], key)}
-      </h3>
-    );
-  }
-
-  const bulletMatch = trimmed.match(/^[-*]\s+(.+)$/);
-  if (bulletMatch) {
-    return (
-      <div key={key} style={{ display: 'flex', gap: '8px', margin: isFirstLine ? 0 : '8px 0 0', alignItems: 'flex-start' }}>
-        <span style={{ color: 'var(--dark-accent, #4f46e5)', lineHeight: '1.65' }}>•</span>
-        <p style={{ margin: 0, flex: 1 }}>
-          {renderInlineMarkdown(bulletMatch[1], key)}
-        </p>
-      </div>
-    );
-  }
-
-  const titleMatch = trimmed.match(/^\*\*(.+?)\*\*:?\s*(.*)$/);
-  if (titleMatch) {
-    const title = titleMatch[2] ? titleMatch[1].replace(/:\s*$/, '') : titleMatch[1];
-    return (
-      <p key={key} style={{ margin: isFirstLine ? 0 : '10px 0 0' }}>
-        <strong style={{ color: 'var(--dark-accent, #4338ca)', fontWeight: 850 }}>{title}</strong>
-        {titleMatch[2] ? `: ${titleMatch[2]}` : ''}
-      </p>
-    );
-  }
-
-  return (
-    <p key={key} style={{ margin: isFirstLine ? 0 : '8px 0 0' }}>
-      {renderInlineMarkdown(trimmed, key)}
-    </p>
-  );
-}
+const plugins = [remarkGfm, remarkMath];
+const math = [[rehypeKatex, { trust: false, maxExpand: 500, maxSize: 20 }]];
+const elements = {
+  table: ({ children }) => <div className="answer-table"><table>{children}</table></div>,
+  img: ({ alt }) => <span>{alt}</span>,
+  a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+};
 
 export function renderMessageContent(content) {
-  const parts = String(content).split(/```(\w+)?\n?([\s\S]*?)```/g);
-
-  return parts.map((part, index) => {
-    if (index % 3 === 0) {
-      return part
-        .split('\n')
-        .filter(line => line.trim())
-        .map((line, lineIndex) => renderTextLine(line, `${index}-${lineIndex}`, lineIndex === 0));
-    }
-
-    if (index % 3 === 1) {
-      return null;
-    }
-
-    const language = parts[index - 1];
-
-    return (
-      <div key={index} style={{ margin: '12px 0 0' }}>
-        {language && (
-          <div style={{
-            background: '#1e293b',
-            color: '#cbd5e1',
-            borderRadius: '8px 8px 0 0',
-            padding: '6px 12px',
-            fontSize: '0.6875rem',
-            fontWeight: '700',
-            textTransform: 'uppercase'
-          }}>
-            {language}
-          </div>
-        )}
-        <pre
-        style={{
-          background: '#0f172a',
-          color: '#e2e8f0',
-          borderRadius: language ? '0 0 8px 8px' : '8px',
-          padding: '14px',
-          margin: 0,
-          overflowX: 'auto',
-          whiteSpace: 'pre',
-          fontFamily: 'var(--chat-code-font-family)',
-          fontSize: '0.75rem',
-          lineHeight: '1.5'
-        }}
-      >
-          <code>{part.trim()}</code>
-      </pre>
-      </div>
-    );
-  });
+  return <div className="answer-markdown">
+    <Markdown remarkPlugins={plugins} rehypePlugins={math} components={elements} skipHtml>
+      {String(content)}
+    </Markdown>
+  </div>;
 }
 
-function ChatMessage({ message, isHighlighted, onSourceClick }) {
+function ChatMessage({ message, isHighlighted, onSourceClick, onRetry, onFollowUp }) {
+  const [copyState, setCopyState] = React.useState('');
+  useEffect(() => {
+    if (!copyState) return;
+    const timer = setTimeout(() => setCopyState(''), 2200);
+    return () => clearTimeout(timer);
+  }, [copyState]);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopyState('Copied');
+    } catch {
+      setCopyState('Select text to copy');
+    }
+  }
   const isUser = message.role === 'user';
   const displayedSources = Array.isArray(message.sources) ? message.sources : [];
+  const suggestions = message.suggestions?.length ? message.suggestions
+    : !displayedSources.length ? []
+    : new Intl.Locale(navigator.language).language === 'vi'
+      ? ['Cho mình một ví dụ thực tế', 'Giải thích lại từng bước']
+      : ['Give me a practical example', 'Explain this step by step'];
   const messageRef = useRef(null);
 
   useEffect(() => {
@@ -189,7 +122,9 @@ function ChatMessage({ message, isHighlighted, onSourceClick }) {
           lineHeight: '1.6',
           color: 'var(--dark-title, #111827)'
         }}>
-          {renderMessageContent(message.content)}
+          {isUser || message.isPending
+            ? <span style={{ whiteSpace: 'pre-wrap' }}>{message.content}</span>
+            : renderMessageContent(message.content)}
         </div>
         
         {displayedSources.length > 0 && (
@@ -199,9 +134,27 @@ function ChatMessage({ message, isHighlighted, onSourceClick }) {
             ))}
           </div>
         )}
+        {!isUser && !message.isPending && (
+          <div className="answer-actions">
+            {!message.isError && <button type="button" onClick={copy}>
+              <Copy size={14} /> <span aria-live="polite">{copyState || 'Copy'}</span>
+            </button>}
+            {onRetry && <button type="button" onClick={onRetry}>
+              <RotateCcw size={14} /> {message.isError || message.stopped ? 'Try again' : 'Regenerate'}
+            </button>}
+            {message.stopped && <small>Stopped</small>}
+            {message.notice && <small role="status">{message.notice}</small>}
+          </div>
+        )}
+        {onRetry && !message.isError && !message.stopped && !message.isPending &&
+          suggestions.map((question, index) => (
+            <button className="answer-followup" type="button" key={index} onClick={() => onFollowUp(question)}>
+              <CornerDownRight size={15} />{question}
+            </button>
+          ))}
       </div>
     </div>
   );
 }
 
-export default ChatMessage;
+export default React.memo(ChatMessage);

@@ -43,17 +43,70 @@ public class AiGateway {
         return new Route(saved, task, saved.config() == null ? List.of() : saved.config().route(task));
     }
 
+    record ChatIntent(String intent, String language) {
+        static final ChatIntent DEFAULT = new ChatIntent("study", "und");
+        boolean vietnamese() { return "vi".equals(language); }
+    }
+
+    ChatIntent chatIntent(String query) {
+        try {
+            return localClient().post().uri("/internal/v2/chat-intent")
+                    .bodyValue(Map.of("query", query.substring(0, Math.min(query.length(), 4000))))
+                    .retrieve().bodyToMono(ChatIntent.class).block(Duration.ofSeconds(8));
+        } catch (RuntimeException unavailable) {
+            org.slf4j.LoggerFactory.getLogger(AiGateway.class).debug("Local intent service unavailable");
+            return ChatIntent.DEFAULT;
+        }
+    }
+
+    private WebClient localClient() {
+        // Only the local Python encoder may receive the authorized retrieval candidates.
+        return internal.mutate().filter((request, next) -> {
+            String host = request.url().getHost();
+            if (!"127.0.0.1".equals(host) && !"localhost".equalsIgnoreCase(host) && !"[::1]".equals(host))
+                return reactor.core.publisher.Mono.error(new IllegalStateException("Encoder must be local"));
+            return next.exchange(request);
+        }).build();
+    }
+
+    double[] localSimilarities(String query, List<String> texts, long timeoutMillis) {
+        return localClient().post().uri("/internal/v2/semantic")
+                .bodyValue(Map.of("query", query, "texts", texts))
+                .retrieve().bodyToMono(double[].class).block(Duration.ofMillis(timeoutMillis));
+    }
+
     Map<String, Object> invoke(String task, Object input) {
         return invoke(resolve(task, null), input);
     }
 
     Map<String, Object> invoke(Route route, Object input) {
+        return invoke(route, input, null);
+    }
+
+    Map<String, Object> invoke(Route route, Object input, ChatStream stream) {
         if (route.refs().isEmpty())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Configure an AI model in AI Config first.");
         var targets = route.refs().stream().map(ref -> {
             var target = route.snapshot().config().target(ref);
             return target.runtime(crypto.decrypt(route.snapshot().savedKey(target)));
         }).toList();
+        if (stream != null) {
+            var body = Map.of("input", input, "runtime", AiRoutingConfig.JSON.convertValue(targets, List.class),
+                    "stream", true);
+            var events = internal.post().uri("/internal/v2/ai/chat").bodyValue(body).retrieve()
+                    .bodyToFlux(new ParameterizedTypeReference<Map<String, Object>>() {})
+                    .takeUntilOther(stream.cancelled.asMono()).toIterable(1);
+            // Consume on the servlet thread so slow clients never block Netty.
+            for (var event : events) {
+                stream.check();
+                if (event.containsKey("delta")) stream.delta(String.valueOf(event.get("delta")));
+                else if (event.containsKey("suggestions")) stream.suggestions(event.get("suggestions"));
+                else if (event.containsKey("answer")) return event;
+                else throw new IllegalStateException("Incomplete AI response");
+            }
+            stream.check();
+            throw new IllegalStateException("AI stream ended early");
+        }
         return routed(route.task(), targets, input);
     }
 

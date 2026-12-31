@@ -12,6 +12,10 @@ public class ChatAskRequest {
     // Server-managed: ChatController populates this from the authenticated JWT.
     Integer userId;
     Integer sessionId;
+    boolean regenerate;
+    @NotNull
+    @Pattern(regexp = "general|study|simple|exam|tutor|quiz|coding|summary")
+    String studyMode = "general";
     Integer documentId;
     Integer subjectId;
     List<@NotNull @Positive Integer> subjectIds;

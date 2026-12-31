@@ -39,6 +39,9 @@ function SourceReferenceCard({ source, onClick }) {
       <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {label}
       </span>
+      {source?.page && <strong style={{ flexShrink: 0, color: 'var(--dark-accent, #5145bf)' }}>
+        p. {source.page}
+      </strong>}
     </div>
   );
 }

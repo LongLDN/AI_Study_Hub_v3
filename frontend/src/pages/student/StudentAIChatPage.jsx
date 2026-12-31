@@ -5,7 +5,7 @@ import ChatSidebar from '../../components/student/chat/ChatSidebar';
 import ChatMessage from '../../components/student/chat/ChatMessage';
 import ChatInput from '../../components/student/chat/ChatInput';
 import Modal from '../../components/common/Modal';
-import { askAiChat, deleteAiChatSession, getDefaultAiUserId, listAiChatMessages, listAiChatSessions } from '../../services/aiChatService';
+import { streamAiChat, deleteAiChatSession, getDefaultAiUserId, listAiChatMessages, listAiChatSessions } from '../../services/aiChatService';
 import { documentApi } from '../../services/libraryApi';
 import useTutorLibrary, { getCourseSubjectIds, tutorDocument } from '../../components/student/chat/useTutorLibrary';
 import { API_BASE_URL } from '../../config/api';
@@ -34,6 +34,7 @@ function getSourceName(source) {
 }
 
 function getSourceExcerpt(source) {
+  if (source.quote) return source.quote;
   const text = source.summaryPreview || source.summary_preview || '';
   // Older chat records store the first 240 characters, sometimes mid-word.
   if (text.length !== 240 || /[.!?…]$/.test(text.trimEnd())) return text;
@@ -115,24 +116,6 @@ function readTutorSelection(history) {
   return null;
 }
 
-function isReferencedDocumentQuestion(text = '') {
-  const normalized = String(text).toLowerCase();
-  return /\b(this|that|it)\s+(document|file)\b/.test(normalized)
-    || /\b(document|file)\b/.test(normalized) && /\b(this|that|it)\b/.test(normalized)
-    || normalized.includes('tài liệu này')
-    || normalized.includes('tai lieu nay')
-    || normalized.includes('tài liệu đó')
-    || normalized.includes('tai lieu do');
-}
-
-function getLatestSourceDocumentId(messages = []) {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const sources = messages[index]?.sources || messages[index]?.backendSources || [];
-    const documentId = getSourceDocumentId(Array.isArray(sources) ? sources[0] : null);
-    if (documentId) return documentId;
-  }
-  return null;
-}
 
 function parseMessageSources(message) {
   const rawSources = message?.sources || message?.backendSources || message?.backend_sources;
@@ -180,53 +163,17 @@ function getSelectedDocumentIds(documents = []) {
 
 
 function createErrorAiMessage(id, error) {
-  const rawMessage = error?.message || '';
-  const isTimeout = rawMessage.includes('AI service did not respond in time');
-  if (isTimeout) {
-    return {
-      id,
-      role: 'assistant',
-      content: 'AI is still processing this answer. I will refresh this chat shortly; you can also reopen the chat in a moment.',
-      sources: [],
-      isPending: true
-    };
-  }
-
-  const shouldHideRawMessage = rawMessage.includes('Python AI service request failed')
-    || rawMessage.includes('422 Unprocessable Entity')
-    || rawMessage.includes('"loc":["body"]');
-
   return {
     id,
     role: 'assistant',
-    content: shouldHideRawMessage
-      ? 'Cannot reach AI service right now. Please refresh the page and try again.'
-      : `Cannot reach AI service right now.\n\n${rawMessage || 'Please make sure Spring Boot, Python AI service, and SQL Server are running.'}`,
+    content: error?.status === 401 ? 'Please sign in again to continue this chat.'
+      : error?.status === 403 ? 'You no longer have access to this conversation or document.'
+      : 'Could not complete the answer. Please try again.',
     sources: [],
     isError: true
   };
 }
 
-function isAiTimeoutError(error) {
-  return (error?.message || '').includes('AI service did not respond in time');
-}
-
-function hasAssistantAnswerAfterQuestion(messages = [], questionText = '') {
-  const normalizedQuestion = String(questionText || '').trim();
-  if (!normalizedQuestion) return messages.some(message => message.role === 'assistant');
-
-  let sawQuestion = false;
-  for (const message of messages) {
-    if (message.role === 'user' && String(message.content || '').trim() === normalizedQuestion) {
-      sawQuestion = true;
-      continue;
-    }
-    if (sawQuestion && message.role === 'assistant' && String(message.content || '').trim()) {
-      return true;
-    }
-  }
-  return false;
-}
 
 function mapBackendSessionToThread(session) {
   const id = session?.sessionId ?? session?.session_id;
@@ -264,9 +211,24 @@ function StudentAIChatPage() {
   const initialMessageIdRef = useRef(Date.now());
   const handledInitialMessageKeyRef = useRef(null);
   const [historySelection, setHistorySelection] = useState(null);
+  const [studyMode, setStudyMode] = useState(location.state?.studyMode || 'general');
   const localThreadMessagesRef = useRef(null);
   const historyLoadRequestIdRef = useRef(0);
-  const chatRequestIdRef = useRef(0);
+  const activeRequest = useRef(null);
+  const [busy, setBusy] = useState(false);
+  const scrollArea = useRef(null);
+  const followBottom = useRef(true);
+  const disconnect = useCallback(() => {
+    const request = activeRequest.current;
+    activeRequest.current = null;
+    request?.abort();
+    setBusy(false);
+  }, []);
+  useEffect(() => () => {
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+    handledInitialMessageKeyRef.current = null;
+  }, []);
   const [messages, setMessages] = useState(() => {
     if (initialMessage) {
       return [{
@@ -311,7 +273,9 @@ function StudentAIChatPage() {
 
     const requestId = historyLoadRequestIdRef.current + 1;
     historyLoadRequestIdRef.current = requestId;
-
+    disconnect();
+    followBottom.current = false;
+    localThreadMessagesRef.current = null;
     window.scrollTo({ top: 0, left: 0 });
     setHistorySelection(null);
     setActiveSessionId(numericSessionId);
@@ -325,7 +289,9 @@ function StudentAIChatPage() {
       .then(history => {
         if (historyLoadRequestIdRef.current !== requestId) return;
 
-        setHistorySelection({ sessionId: numericSessionId, saved: readTutorSelection(Array.isArray(history) ? history : []) });
+        const saved = readTutorSelection(Array.isArray(history) ? history : []);
+        setStudyMode(saved?.studyMode || 'general');
+        setHistorySelection({ sessionId: numericSessionId, saved });
         const nextMessages = (Array.isArray(history) ? history : [])
           .map(mapBackendMessageToMessage)
           .filter(message => message.content.trim());
@@ -344,105 +310,86 @@ function StudentAIChatPage() {
           isError: true
         }]);
       });
-  }, []);
+  }, [disconnect]);
 
-  const scheduleHistoryRefresh = useCallback((sessionId, expectedQuestion = '', attempts = 3) => {
-    const numericSessionId = Number(sessionId);
-    if (!Number.isFinite(numericSessionId) || numericSessionId <= 0 || attempts <= 0) return;
+  useEffect(() => {
+    if (followBottom.current && scrollArea.current) {
+      scrollArea.current.scrollTop = scrollArea.current.scrollHeight;
+    }
+  }, [messages]);
 
-    const delayMs = (4 - attempts) * 4000 + 4000;
-    window.setTimeout(() => {
-      listAiChatMessages(numericSessionId, getDefaultAiUserId())
-        .then(history => {
-          const nextMessages = (Array.isArray(history) ? history : [])
-            .map(mapBackendMessageToMessage)
-            .filter(message => message.content.trim());
-
-          const hasAssistantAnswer = hasAssistantAnswerAfterQuestion(nextMessages, expectedQuestion);
-          if (hasAssistantAnswer) {
-            setMessages(nextMessages);
-            localThreadMessagesRef.current = nextMessages;
-            refreshRecentThreads();
-            return;
-          }
-
-          scheduleHistoryRefresh(numericSessionId, expectedQuestion, attempts - 1);
-        })
-        .catch(() => {
-          scheduleHistoryRefresh(numericSessionId, expectedQuestion, attempts - 1);
-        });
-    }, delayMs);
+  const submit = useCallback(async (input, previous, replacing = null) => {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    historyLoadRequestIdRef.current += 1;
+    followBottom.current = true;
+    setBusy(true);
+    const id = Date.now();
+    const before = replacing
+      ? previous.slice(0, -1)
+      : [...previous, { id, role: 'user', content: input.message }];
+    const pending = createPendingAiMessage(id + 1);
+    const show = message => {
+      if (controller !== activeRequest.current) return;
+      const next = [...before, message];
+      localThreadMessagesRef.current = next;
+      setMessages(next);
+    };
+    show(pending);
+    let partial = '';
+    let suggestions = [];
+    let sessionId = input.sessionId;
+    let saved = false;
+    try {
+      const response = await streamAiChat(input, controller.signal, event => {
+        if (controller !== activeRequest.current) return;
+        if (event.sessionId) {
+          saved = true;
+          sessionId = event.sessionId;
+          setActiveSessionId(sessionId);
+        }
+        if (event.suggestions) suggestions = event.suggestions;
+        if (event.delta) {
+          partial += event.delta;
+          show({ ...pending, content: partial });
+        }
+      });
+      if (controller !== activeRequest.current) return;
+      setActiveSessionId(getBackendSessionId(response) || sessionId);
+      show({ ...createBackendAiMessage(id + 1, response), suggestions, input, saved: true });
+    } catch (error) {
+      const stopped = controller.signal.aborted;
+      if (replacing && !replacing.isError && !replacing.stopped) {
+        show({ ...replacing, notice: stopped ? 'Stopped. Original answer kept.' : 'Retry failed. Original answer kept.' });
+      } else {
+        const failed = stopped
+          ? { ...pending, content: partial || 'Generation stopped.', isPending: false, stopped: true }
+          : createErrorAiMessage(id + 1, error);
+        show({ ...failed, input, saved });
+      }
+    } finally {
+      if (controller === activeRequest.current) {
+        activeRequest.current = null;
+        setBusy(false);
+        refreshRecentThreads();
+      }
+    }
   }, [refreshRecentThreads]);
 
-  const startInitialChat = useCallback((text, courses, documents, messageKey) => {
-    const cleanText = String(text || '').trim();
-    if (!cleanText || handledInitialMessageKeyRef.current === messageKey) return;
-
+  const startInitialChat = useCallback((text, courses, documents, messageKey, mode) => {
+    const message = String(text || '').trim();
+    if (!message || handledInitialMessageKeyRef.current === messageKey) return;
     handledInitialMessageKeyRef.current = messageKey;
-    historyLoadRequestIdRef.current += 1;
-    const requestId = chatRequestIdRef.current + 1;
-    chatRequestIdRef.current = requestId;
-
-    const userMessageId = Date.now();
-    const pendingResponseId = userMessageId + 1;
-    const userMessage = {
-      id: userMessageId,
-      role: 'user',
-      content: cleanText
-    };
-    const pendingResponse = createPendingAiMessage(pendingResponseId);
-    const nextMessages = [userMessage, pendingResponse];
-
-    window.scrollTo({ top: 0, left: 0 });
+    disconnect();
     setActiveSessionId(null);
     setSelectedCourses(courses || []);
     setSelectedDocuments(documents || []);
-    setHighlightedMessageId(null);
     setSelectedSource(null);
-    setMessages(nextMessages);
-    localThreadMessagesRef.current = nextMessages;
-
-    const targetDocumentIds = getSelectedDocumentIds(documents || []);
-
-    askAiChat({
-      userId: getDefaultAiUserId(),
-      sessionId: null,
-      subjectIds: getCourseSubjectIds(courses),
-      documentIds: targetDocumentIds,
-      message: cleanText,
-      topK: 3
-    })
-      .then(response => {
-        if (chatRequestIdRef.current !== requestId) return;
-
-        const backendSessionId = getBackendSessionId(response);
-        if (backendSessionId) setActiveSessionId(backendSessionId);
-        refreshRecentThreads();
-        const aiResponse = createBackendAiMessage(pendingResponseId, response);
-        setMessages(prev => {
-          const updatedMessages = prev.map(message => (
-            message.id === pendingResponseId ? aiResponse : message
-          ));
-          localThreadMessagesRef.current = updatedMessages;
-          return updatedMessages;
-        });
-      })
-      .catch(error => {
-        if (chatRequestIdRef.current !== requestId) return;
-
-        const aiResponse = createErrorAiMessage(pendingResponseId, error);
-        setMessages(prev => {
-          const updatedMessages = prev.map(message => (
-            message.id === pendingResponseId ? aiResponse : message
-          ));
-          localThreadMessagesRef.current = updatedMessages;
-          return updatedMessages;
-        });
-        if (isAiTimeoutError(error)) {
-          refreshRecentThreads();
-        }
-      });
-  }, [refreshRecentThreads]);
+    setStudyMode(mode);
+    submit({ sessionId: null, message, studyMode: mode, subjectIds: getCourseSubjectIds(courses),
+      documentIds: getSelectedDocumentIds(documents) }, []);
+  }, [disconnect, submit]);
 
   useEffect(() => {
     refreshRecentThreads();
@@ -526,7 +473,8 @@ function StudentAIChatPage() {
       loadSessionMessages(nextSessionId);
     } else if (initialMessage) {
       const initialDocs = location.state?.selectedDocuments || [];
-      startInitialChat(initialMessage, initialCourses, initialDocs, `${location.key || 'initial'}:${initialMessage}`);
+      startInitialChat(initialMessage, initialCourses, initialDocs,
+        location.key + ':' + initialMessage, location.state?.studyMode || 'general');
     } else {
       setActiveSessionId(null);
       setMessages([]);
@@ -545,13 +493,12 @@ function StudentAIChatPage() {
     }
     return acc;
   }, []);
-  const swrCourseFiles = citedSources
-    .map(item => item.source)
-    .filter(source => getSourceName(source).startsWith('COS '))
-    .map(getSourceName);
-  const courseFolder = swrCourseFiles.length > 0
-    ? { name: 'SWR', files: swrCourseFiles }
-    : null;
+  const courseFolders = new Map();
+  for (const item of citedSources) {
+    const name = getSourceSubjectName(item.source) || 'Other sources';
+    if (!courseFolders.has(name)) courseFolders.set(name, []);
+    courseFolders.get(name).push(item);
+  }
 
   const handleSourceClick = (sourceOrItem) => {
     const source = sourceOrItem?.source ? sourceOrItem.source : sourceOrItem;
@@ -600,63 +547,17 @@ function StudentAIChatPage() {
     }
   };
 
-  const handleSendMessage = (text) => {
-    const userMessageId = Date.now();
-    const pendingResponseId = userMessageId + 1;
-    const currentMessages = localThreadMessagesRef.current || messages;
-    const referencedDocumentId = !selectedCourses.length && !selectedDocuments.length && isReferencedDocumentQuestion(text)
-      ? getLatestSourceDocumentId(currentMessages)
-      : null;
-    const newMessage = {
-      id: userMessageId,
-      role: 'user',
-      content: text
-    };
-    const pendingResponse = createPendingAiMessage(pendingResponseId);
-    
-    setMessages(prev => {
-      const nextMessages = [...prev, newMessage, pendingResponse];
-      localThreadMessagesRef.current = nextMessages;
-      return nextMessages;
-    });
-
-    const targetDocumentIds = referencedDocumentId ? [referencedDocumentId] : getSelectedDocumentIds(selectedDocuments);
-
-    askAiChat({
-      userId: getDefaultAiUserId(),
-      sessionId: activeSessionId,
-      subjectIds: getCourseSubjectIds(selectedCourses),
-      documentIds: targetDocumentIds,
+  const handleSendMessage = (text, replacing = null) => {
+    const previous = localThreadMessagesRef.current || messages;
+    submit({
       message: text,
-      topK: 3
-    })
-      .then(response => {
-        const backendSessionId = getBackendSessionId(response);
-        if (backendSessionId) setActiveSessionId(backendSessionId);
-        refreshRecentThreads();
-        const aiResponse = createBackendAiMessage(pendingResponseId, response);
-        setMessages(prev => {
-          const nextMessages = prev.map(message => (
-            message.id === pendingResponseId ? aiResponse : message
-          ));
-          localThreadMessagesRef.current = nextMessages;
-          return nextMessages;
-        });
-      })
-      .catch(error => {
-        const aiResponse = createErrorAiMessage(pendingResponseId, error);
-        const sessionIdForRefresh = activeSessionId;
-        setMessages(prev => {
-          const nextMessages = prev.map(message => (
-            message.id === pendingResponseId ? aiResponse : message
-          ));
-          localThreadMessagesRef.current = nextMessages;
-          return nextMessages;
-        });
-        if (isAiTimeoutError(error)) {
-          scheduleHistoryRefresh(sessionIdForRefresh, text);
-        }
-      });
+      studyMode,
+      subjectIds: getCourseSubjectIds(selectedCourses),
+      documentIds: getSelectedDocumentIds(selectedDocuments),
+      ...replacing?.input,
+      sessionId: activeSessionId,
+      regenerate: Boolean(replacing && activeSessionId && replacing.saved !== false)
+    }, previous, replacing);
   };
 
   const handleAddCourse = (course) => {
@@ -697,7 +598,7 @@ function StudentAIChatPage() {
     window.scrollTo({ top: 0, left: 0 });
     localThreadMessagesRef.current = null;
     handledInitialMessageKeyRef.current = null;
-    chatRequestIdRef.current += 1;
+    disconnect();
     historyLoadRequestIdRef.current += 1;
     setMessages([]);
     setActiveSessionId(null);
@@ -752,25 +653,32 @@ function StudentAIChatPage() {
         onThreadSelect={handleThreadSelect}
         onDeleteThread={handleDeleteThread}
         recentError={recentError}
-        variant={courseFolder ? 'newChat' : 'sources'}
-        showCourseFolders={Boolean(courseFolder)}
-        courseFolder={courseFolder}
+        courseFolders={courseFolders}
       />
       <div className="ai-chat-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '0 40px', overflow: 'hidden' }}>
-        <main style={{ flex: 1, overflowY: 'auto', padding: '40px 0' }}>
+        <main ref={scrollArea} onScroll={({ currentTarget: el }) => {
+          followBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
+        }} style={{ flex: 1, overflowY: 'auto', padding: '40px 0' }}>
           <div style={{ maxWidth: '800px', margin: '0 auto' }}>
-            {messages.map((msg) => (
+            {messages.map((msg, index) => (
               <ChatMessage
                 key={msg.id}
                 message={msg}
                 isHighlighted={msg.id === highlightedMessageId}
                 onSourceClick={handleSourceClick}
+                onRetry={!busy && index === messages.length - 1 && messages[index - 1]?.role === 'user'
+                  ? () => handleSendMessage(messages[index - 1].content, msg) : undefined}
+                onFollowUp={handleSendMessage}
               />
             ))}
           </div>
         </main>
         <ChatInput
           onSendMessage={handleSendMessage}
+          studyMode={studyMode}
+          onStudyModeChange={setStudyMode}
+          busy={busy}
+          onStop={() => activeRequest.current?.abort()}
           selectedCourses={selectedCourses}
           selectedDocuments={selectedDocuments}
           onAddCourse={handleAddCourse}
@@ -803,7 +711,7 @@ function StudentAIChatPage() {
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', borderBottom: '1px solid var(--dark-border, #e5e7eb)', paddingBottom: '12px' }}>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: '0.78rem', color: 'var(--dark-muted, #64748b)', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                          Document Preview
+                          Document Preview{selectedSource.page ? ' · Page ' + selectedSource.page : ''}
                         </div>
                         {getSourceSubjectName(selectedSource) && (
                           <div style={{ marginTop: '3px', color: 'var(--dark-muted, #64748b)', fontSize: '0.7rem', fontWeight: 650 }}>
@@ -827,7 +735,9 @@ function StudentAIChatPage() {
 
                     {selectedSource.summaryPreview || selectedSource.summary_preview ? (
                       <div className="source-preview-summary">
-                        <strong style={{ color: 'var(--dark-accent, #312e81)' }}>Matched summary: </strong>
+                        <strong style={{ color: 'var(--dark-accent, #312e81)' }}>
+                          {selectedSource.quote ? 'Quoted passage: ' : 'Matched summary: '}
+                        </strong>
                         {getSourceExcerpt(selectedSource)}
                       </div>
                     ) : null}
@@ -839,7 +749,8 @@ function StudentAIChatPage() {
                         </div>
                       ) : sourcePreviewUrl ? (
                         <iframe
-                          src={sourcePreviewUrl}
+                          src={selectedSource.page && fileExt === 'PDF'
+                            ? sourcePreviewUrl + '#page=' + selectedSource.page : sourcePreviewUrl}
                           title={sourceName}
                           style={{ width: '100%', height: '100%', border: 0, background: 'var(--color-surface)' }}
                         />
