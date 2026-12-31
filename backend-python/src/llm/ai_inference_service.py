@@ -27,7 +27,7 @@ class AiInferenceService:
             result = self.router.generate(prompt)
             return result.text, False, result.usage
         except Exception as exc:
-            answer = self._answer_from_database_context(question, hits, str(exc))
+            answer = self._answer_from_database_context(question, hits, exc)
             return answer, True, RoutedClient.estimate_usage(provider="local", model_name="database-context", prompt=prompt, answer=answer)
 
     def translate_query(self, message: str, custom_prompt: str) -> tuple[str, bool, dict]:
@@ -45,7 +45,7 @@ class AiInferenceService:
         self,
         question: str,
         hits: List[ContextDocument],
-        ai_error: str | None = None,
+        ai_error: Exception | None = None,
     ) -> str:
         excerpts = "\n\n".join(
             f"Based on {hit.document_name}:\n\n{hit.summary_content[:700]}" for hit in hits
@@ -56,13 +56,13 @@ class AiInferenceService:
 
         return excerpts + note
 
-    def _database_fallback_note(self, ai_error: str) -> str:
-        lower_error = ai_error.lower()
-        if "429" in lower_error or "quota" in lower_error or "resourceexhausted" in lower_error:
-            return "The AI quota or rate limit has been reached, so this answer is composed from summaries stored in SQL Server."
-        if "401" in lower_error or "unauthorized" in lower_error or "invalid_api_key" in lower_error:
-            return "The configured AI API key is invalid or unauthorized, so this answer is composed from summaries stored in SQL Server."
-        return "The AI model service is unavailable right now, so this answer is composed from summaries stored in SQL Server."
+    def _database_fallback_note(self, ai_error: Exception) -> str:
+        status = getattr(ai_error, "status_code", None)
+        if status == 429:
+            return "The AI rate limit was reached. These excerpts come from saved summaries."
+        if status in (401, 403):
+            return "The AI provider denied access. These excerpts come from saved summaries."
+        return "The AI service is unavailable. These excerpts come from saved summaries."
 
     def generate(self, prompt: str) -> tuple[str, bool]:
         """Generate text from prompt using LLM with failover.

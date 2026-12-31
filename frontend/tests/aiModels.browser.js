@@ -30,12 +30,67 @@ async function open(t, role, path, api) {
     const url = new URL(req.url());
     if (!url.pathname.startsWith('/api/')) return route.continue();
     if (url.pathname === '/api/users/20') return route.fulfill({ json: user });
-    const data = api(url.pathname, req.method(), req.postDataJSON());
+    const streaming = url.pathname.startsWith('/api/chat/stream/');
+    if (streaming && req.method() === 'DELETE') return route.fulfill({ status: 204 });
+    const data = api(streaming ? '/api/chat/stream' : url.pathname, req.method(), req.postDataJSON());
+    if (streaming) {
+      const events = [{ sessionId: data.sessionId }, { delta: data.answer },
+        { suggestions: ['Show an example'] }, { result: data }];
+      return route.fulfill({ contentType: 'application/x-ndjson',
+        body: events.map(event => JSON.stringify(event) + '\n').join('') });
+    }
     return route.fulfill({ json: data ?? [] });
   });
   await page.goto(base + path);
   return page;
 }
+
+test('Chat formats math and tables, regenerates, follows up and stops', async t => {
+  const calls = [];
+  const page = await open(t, 'STUDENT', 'student/ai-tutor', (url, method, body) => {
+    if (url === '/api/chat/stream') {
+      calls.push(body);
+      return {sessionId: 41, answer: '| Test |\n| --- |\n| $x^2$ |\n\nReply ' + calls.length};
+    }
+  });
+  const input = page.getByPlaceholder('Type your question here...');
+  const mode = page.getByRole('combobox', {name: 'Study mode'});
+  await mode.waitFor();
+  assert.equal(await mode.locator('option').count(), 8);
+  await mode.selectOption('tutor');
+  await input.fill('Explain');
+  await input.press('Enter');
+  await page.locator('.answer-table .katex').waitFor();
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copiedAnswer = text; };
+  });
+  await page.getByRole('button', {name: 'Copy', exact: true}).click();
+  await page.getByText('Copied', {exact: true}).waitFor();
+  assert.match(await page.evaluate(() => window.copiedAnswer), /Reply 1/);
+  await page.getByRole('button', {name: 'Regenerate'}).click();
+  await page.getByText('Reply 2').waitFor();
+  assert.equal(calls[0].studyMode, 'tutor');
+  assert.equal(calls[1].studyMode, 'tutor');
+  assert.equal(calls[1].regenerate, true);
+  assert.equal(calls[1].sessionId, 41);
+  assert.equal(await page.locator('.chat-message').count(), 2);
+  await mode.selectOption('coding');
+  await page.getByRole('button', {name: 'Show an example'}).click();
+  await page.getByText('Reply 3').waitFor();
+  assert.equal(calls[2].message, 'Show an example');
+  assert.equal(calls[2].studyMode, 'coding');
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/chat/stream/*', async route => {
+    if (route.request().method() === 'POST') await pending;
+    await route.fallback();
+  });
+  await page.getByRole('button', {name: 'Regenerate'}).click();
+  await page.getByRole('button', {name: 'Stop generating'}).click();
+  release();
+  await page.getByText('Stopped. Original answer kept.').waitFor();
+  assert.equal(await page.getByText('Reply 3').count(), 1);
+});
 
 test('Tutor picker keeps Close below the topbar when document focus opens', async t => {
   const subjects = Array.from({ length: 16 }, (_, i) => ({
@@ -118,7 +173,7 @@ test('Tutor search combines Home and Library, limits sources and keeps every sel
     if (url === '/api/documents/subject/2/public') return [published, both, foreign,
       { ...published, documentId: 5, deletedAt: '2025-01-01' }];
     if (url === '/api/documents/subject/3/public') return [file(6, 3, 21, 'PUBLIC', 'Network.pdf')];
-    if (url === '/api/chat/ask') {
+    if (url === '/api/chat/stream') {
       sent.push(body);
       return { sessionId: 33, answer: 'Reply ' + sent.length };
     }
@@ -180,7 +235,7 @@ test('Shared With Me starts a multi-file chat, keeps selections on follow-up and
     if (url === '/api/documents/shared-with-me') return revoked ? [] : [incoming];
     if (url === '/api/semesters') return [{ subjects: [{subjectId:8,subjectCode:'CS108'}] }];
     if (url === '/api/documents/user/20') return own;
-    if (url === '/api/chat/ask') {
+    if (url === '/api/chat/stream') {
       sent.push(body);
       return {sessionId:66,answer:'Summary ' + sent.length, sources:[incoming, ...own]};
     }
@@ -253,7 +308,7 @@ test('Quiz submission note matches unanswered and completed states', async t => 
 test('Tutor fits above the input and sends messages without a model override', async t => {
   const sent = [];
   const page = await open(t, 'STUDENT', 'student/ai-tutor', (url, method, payload) => {
-    if (url === '/api/chat/ask') {
+    if (url === '/api/chat/stream') {
       sent.push(payload);
       return { sessionId: 42, answer: 'Answer ' + sent.length };
     }
@@ -284,7 +339,11 @@ test('Tutor fits above the input and sends messages without a model override', a
   assert.equal(await page.getByLabel('AI model').count(), 0);
   await page.getByRole('button', { name: /Summarize notes/ }).click();
   const input = page.getByPlaceholder('Type your question here...');
-  assert.match(await input.inputValue(), /Extract key points/);
+  assert.match(await input.inputValue(), /Summarize the key ideas/);
+  assert.equal(await page.getByLabel('Study mode').inputValue(), 'summary');
+  await page.getByRole('button', { name: /Practice Exam/ }).click();
+  assert.equal(await page.getByLabel('Study mode').inputValue(), 'quiz');
+  assert.equal(await input.inputValue(), 'Quiz me on my study materials');
   await input.fill('First question');
   await input.press('Enter');
   await page.getByText('Answer 1', { exact: true }).first().waitFor();
@@ -301,15 +360,16 @@ test('Tutor fits above the input and sends messages without a model override', a
 });
 
 test('Chat aligns short bubbles and fits a source preview on short and narrow screens', async t => {
-  const source = { documentId: 11, documentName: 'ENW493c.pdf', subjectName: 'Research methods '.repeat(6), summaryPreview: 'Exam review '.repeat(20) };
+  const source = { documentId: 11, documentName: 'ENW493c.pdf', subjectName: 'Research methods '.repeat(6),
+    page: 12, quote: 'Verified excerpt from the original page', summaryPreview: 'Exam review '.repeat(20) };
   const page = await open(t, 'STUDENT', 'student/ai-tutor', url => {
-    if (url === '/api/chat/ask') return { sessionId: 42, answer: 'Here you go', sources: [source] };
+    if (url === '/api/chat/stream') return { sessionId: 42, answer: 'Here you go', sources: [source] };
     if (url === '/api/library/users/20') return { semesters: [] };
   });
   await page.setViewportSize({ width: 1280, height: 680 });
   let release;
   const pending = new Promise(resolve => { release = resolve; });
-  await page.route('**/api/chat/ask', async route => {
+  await page.route('**/api/chat/stream/*', async route => {
     await pending;
     await route.fallback();
   }, { times: 1 });
@@ -329,10 +389,17 @@ test('Chat aligns short bubbles and fits a source preview on short and narrow sc
     const bubble = row.lastElementChild.firstElementChild.getBoundingClientRect();
     return [bubble.y - avatar.y, bubble.height - avatar.height];
   }));
-  await rows.getByTitle(source.documentName).click();
+  const folder = page.locator('.chat-folder-row');
+  assert.match(await folder.textContent(), /Research methods/);
+  await folder.click();
+  assert.equal(await page.locator('.chat-folder-file').count(), 0);
+  await folder.click();
+  await page.locator('.chat-folder-file').click();
   const dialog = page.getByRole('dialog');
   const close = dialog.getByRole('button', { name: 'Close' });
   await dialog.locator('iframe').waitFor();
+  assert.match(await dialog.locator('iframe').getAttribute('src'), /#page=12$/);
+  assert.ok((await dialog.innerText()).includes(source.quote));
   for (const size of [{width:1280,height:680}, {width:390,height:700}]) {
     await page.setViewportSize(size);
     const box = await dialog.boundingBox();

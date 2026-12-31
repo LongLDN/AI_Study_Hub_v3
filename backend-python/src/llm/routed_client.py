@@ -100,8 +100,10 @@ class RoutedClient:
         # without halving the primary model budget when a backup is configured.
         deadline = monotonic() + (test_budget if connection_test else (180 if self.quiz else 50))
         failure = "Provider timeout."
+        failure_status = None
         for index, target in enumerate(self.targets):
             try:
+                failure_status = None
                 endpoint, kwargs = _request(target, prompt)
                 remaining = deadline - monotonic()
                 count = len(self.targets) - index
@@ -129,10 +131,12 @@ class RoutedClient:
                     suffix = " after one retry" if retried else ""
                     raise InferenceError(f"Provider HTTP 503: service temporarily unavailable{suffix}. Try again later.")
                 if status == 429 or status >= 500:
+                    failure_status = status
                     failure = f"Provider HTTP {status}."
                     continue
                 if not response.is_success:
-                    raise InferenceError(f"Provider HTTP {status}. Check model, endpoint and credentials.")
+                    raise InferenceError(f"Provider HTTP {status}. Check model, endpoint and credentials.",
+                                         status_code=status)
                 data = response.json()
                 text, reported, metrics = target.response.extract(data)
                 usage = ({**metrics, "estimated": False} if metrics else
@@ -154,4 +158,4 @@ class RoutedClient:
                 raise
             except Exception:
                 raise InferenceError("Invalid endpoint or model response.") from None
-        raise InferenceError(failure)
+        raise InferenceError(failure, status_code=failure_status)

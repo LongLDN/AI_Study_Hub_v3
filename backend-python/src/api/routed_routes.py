@@ -2,6 +2,8 @@ from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import StreamingResponse
+from src.llm.chat_stream import chat_events
 
 from src.api.document_routes import moderate_document, summarize_document
 from src.api.quiz_routes import generate_quiz
@@ -43,6 +45,8 @@ async def routed_request(task: str, request: Request):
     except (ValueError, TypeError, KeyError):
         # Default Pydantic error details may include the raw credentials.
         raise HTTPException(422, "Invalid AI request or configuration.") from None
+    if task == "chat" and body.get("stream") is True:
+        return StreamingResponse(chat_events(payload, targets), media_type="application/x-ndjson")
     return await run_in_threadpool(_run, task, targets, payload)
 
 

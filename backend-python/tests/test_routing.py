@@ -19,6 +19,19 @@ class Stub(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.server.calls.append((self.path, self.headers, body))
+        if body.get("stream") and body.get("model") == "json-only":
+            self.send_error(400)
+            return
+        if body.get("stream") and body.get("model") in ("live", "interrupted"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            for chunk in ("Xin chào sinh viên", "!\n[[NE", 'XT]]["Ví dụ?"]'):
+                data = {"choices": [{"delta": {"content": chunk}}]}
+                self.wfile.write(("data: " + json.dumps(data) + "\n\n").encode())
+            if body["model"] == "live":
+                self.wfile.write(b"data: [DONE]\n\n")
+            return
         if "contents" in body:
             data = {"candidates": [{"content": {"parts": [{"text": "OK"}]}}]}
         else:
@@ -77,6 +90,25 @@ class TestRouting(unittest.TestCase):
         with TestClient(app) as client:
             return client.post("/internal/v2/ai/" + task, headers=headers,
                                json={"runtime": targets, "input": {"custom_prompt": "DB {message} {context} {question} {document_text} {subject_name}", **(payload or {})}})
+
+    def stream(self, model):
+        with TestClient(app) as client:
+            response = client.post("/internal/v2/ai/chat", headers={"X-Internal-API-Key": "internal-test-only"},
+                                   json={"stream": True, "runtime": [self.target(model)],
+                                         "input": {"message": "Hello", "custom_prompt": "{context} {question}",
+                                                   "context_documents": [{"document_id": 1, "document_name": "Notes",
+                                                                          "summary_content": "Lesson"}]}})
+        self.assertEqual(response.status_code, 200)
+        return [json.loads(line) for line in response.text.splitlines()]
+
+    def test_chat_stream(self):
+        events = self.stream("live")
+        self.assertEqual("".join(item.get("delta", "") for item in events), "Xin chào sinh viên!")
+        self.assertEqual(events[-2]["suggestions"], ["Ví dụ?"])
+        self.assertEqual(events[-1]["answer"], "Xin chào sinh viên!")
+        self.assertIn("error", self.stream("interrupted")[-1])
+        self.assertEqual(self.stream("ordinary")[-1]["answer"], "ordinary answer")
+        self.assertEqual(self.stream("json-only")[-1]["answer"], "json-only answer")
 
     def test_internal_only_and_safe_validation(self):
         target = self.target("one")
