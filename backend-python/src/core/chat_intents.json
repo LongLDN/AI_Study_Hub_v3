@@ -1,0 +1,30 @@
+{
+  "document_subject": [
+    "Which course does this uploaded document belong to?",
+    "Tài liệu đang mở thuộc học phần nào?",
+    "Cho mình biết mã môn của tệp này.",
+    "Đây là tài liệu của môn học nào?",
+    "Identify the class code associated with this file."
+  ],
+  "quiz_inventory": [
+    "How many practice tests are available in this course?",
+    "Môn này có sẵn bao nhiêu đề luyện tập?",
+    "Are there any existing quizzes for this subject?",
+    "Có bài kiểm tra nào trong thư viện để làm không?",
+    "Có quiz cho môn học này không?",
+    "How many exams are available to take?"
+  ],
+  "study": [
+    "Explain the concepts in the course material.",
+    "Write new practice questions and test my knowledge.",
+    "Giúp tôi giải thích nội dung của bài học này.",
+    "How do I write unit tests for this code?",
+    "Summarize the uploaded file.",
+    "Tạo cho mình một bài kiểm tra để ôn tập.",
+    "What is a quiz and how does it work?",
+    "Quiz me about the topic.",
+    "Summarize the course document for me.",
+    "Tóm tắt nội dung tài liệu học phần này.",
+    "How many questions does this individual test contain?"
+  ]
+}

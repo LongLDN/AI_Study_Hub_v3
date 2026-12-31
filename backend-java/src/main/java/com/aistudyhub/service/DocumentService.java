@@ -335,6 +335,32 @@ public class DocumentService {
         return new DocumentFile(doc.getDocumentName(), mediaTypeFor(doc.getDocumentType()), downloadFileBytes(doc));
     }
 
+    record ChatPage(Integer number, String text) {}
+
+    List<ChatPage> chatPages(Integer id, Integer userId) throws IOException {
+        requireTutorDocument(id, userId);
+        Document doc = documentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Document not found: " + id));
+        if (!"pdf".equalsIgnoreCase(doc.getDocumentType()))
+            return List.of(new ChatPage(null, resolveSummarizableText(doc)));
+        return pdfPages(downloadFileBytes(doc));
+    }
+
+    static List<ChatPage> pdfPages(byte[] bytes) throws IOException {
+        var pages = new java.util.ArrayList<ChatPage>();
+        try (PDDocument pdf = Loader.loadPDF(bytes)) {
+            var pageText = new java.io.StringWriter();
+            new PDFTextStripper() {
+                @Override protected void writePage() throws IOException {
+                    pageText.getBuffer().setLength(0);
+                    super.writePage();
+                    pages.add(new ChatPage(getCurrentPageNo(), pageText.toString()));
+                }
+            }.writeText(pdf, pageText);
+        }
+        return pages;
+    }
+
     public String getAiReadableText(Integer id) {
         Document doc = documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Document not found: " + id));

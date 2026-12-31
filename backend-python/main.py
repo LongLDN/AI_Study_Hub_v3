@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
+from src.api.semantic import router as semantic_router
 from src.api.document_routes import router as document_router
 from src.api.quiz_routes import router as quiz_router
 from src.api.routes import router as chat_router
@@ -48,6 +49,7 @@ async def require_internal_api_key(request, call_next):
 
 
 app.include_router(routed_router)
+app.include_router(semantic_router)
 app.include_router(chat_router, prefix="/api/chat", tags=["AI Chat Bot"])
 app.include_router(document_router, prefix="/api/documents", tags=["Documents"])
 app.include_router(quiz_router, prefix="/api/quiz", tags=["Quiz"])
